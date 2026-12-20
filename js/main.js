@@ -5,6 +5,12 @@
   var STEP = 1 / 60;       // fixed logic step in seconds
   var MAX_FRAME = 0.25;    // never simulate more than this per frame
 
+  // Battery types the campaign has unlocked (HMS Victory after The Nile).
+  function newGame(battleId) {
+    var unlocked = EE.save && EE.save.isVictoryUnlocked() ? ["victory"] : [];
+    return EE.game.createGame(battleId, { unlocked: unlocked });
+  }
+
   var app = {
     state: null, renderer: null, ui: null,
     paused: false, speed: 1, battleId: "nile",
@@ -14,7 +20,7 @@
       app.paused = !app.paused;
     },
     restart: function () {
-      app.state = EE.game.createGame(app.battleId);
+      app.state = newGame(app.battleId);
       app.paused = false;
       app.resultSaved = false;
       EE.ui.reset(app.ui);
@@ -46,7 +52,7 @@
   }
 
   function boot() {
-    app.state = EE.game.createGame(app.battleId);
+    app.state = newGame(app.battleId);
     app.renderer = EE.render.createRenderer(document.getElementById("game"), app.state.map);
     app.ui = EE.ui.createUI(app);
     window.EE.app = app;
