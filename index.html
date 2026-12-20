@@ -11,6 +11,7 @@
 
     <!-- Title screen -->
     <section id="screen-title" class="screen">
+      <canvas id="title3d" aria-hidden="true"></canvas>
       <div class="title-card parchment">
         <div class="flag-line" data-flags="ENGLANDEXPECTS"></div>
         <h1 class="title">England Expects</h1>
@@ -20,7 +21,7 @@
           <button class="brass big" data-action="to-select">Set Sail</button>
           <button class="brass" data-action="to-settings">Settings</button>
         </div>
-        <p class="small-print">Click a battery in the shop, then a tile beside the channel. Scroll to zoom, right-drag to turn the view. Space pauses, 1&ndash;5 pick a battery, S raises the signal, R resets the view.</p>
+        <p class="small-print">Click a battery in the shop, then a tile beside the channel. Scroll to zoom, right-drag to turn the view. Space pauses, 1&ndash;7 pick a battery, S raises the signal, R resets the view.</p>
       </div>
     </section>
 
@@ -106,13 +107,27 @@
     <div id="settings" class="modal" hidden>
       <div class="overlay-card parchment settings-card">
         <h2>Settings</h2>
-        <label class="setting">
-          <span>Volume</span>
-          <input type="range" id="set-volume" min="0" max="100" step="1">
-          <output id="set-volume-out"></output>
-        </label>
+        <h3 class="settings-head">Sound</h3>
+        <div id="set-volumes"></div>
         <label class="setting check">
-          <input type="checkbox" id="set-mute"> <span>Mute all sound</span>
+          <input type="checkbox" id="set-mute"> <span>Mute all sound (M)</span>
+        </label>
+        <h3 class="settings-head">Graphics</h3>
+        <div class="setting choice" id="set-quality-row">
+          <span>Quality</span>
+          <div class="seg" role="radiogroup" aria-label="Graphics quality">
+            <button type="button" class="seg-btn" data-quality="low" role="radio">Low</button>
+            <button type="button" class="seg-btn" data-quality="high" role="radio">High</button>
+          </div>
+        </div>
+        <p class="small-print setting-note" id="set-quality-note"></p>
+        <div class="setting choice">
+          <span>Camera</span>
+          <button type="button" class="brass small" data-action="reset-camera">Reset the view (R)</button>
+        </div>
+        <h3 class="settings-head">Help</h3>
+        <label class="setting check">
+          <input type="checkbox" id="set-tutorial"> <span>Show tutorial tips at The Nile</span>
         </label>
         <p class="small-print" id="set-note"></p>
         <div class="menu-buttons">
@@ -130,6 +145,7 @@
   <script src="js/game.js"></script>
   <script src="js/save.js"></script>
   <script src="js/controls.js"></script>
+  <script src="js/tutorial.js"></script>
   <script src="js/render2d.js"></script>
   <script src="js/vendor/three.min.js"></script>
   <script src="js/camera3d.js"></script>
@@ -140,6 +156,7 @@
   <script src="js/overlay3d.js"></script>
   <script src="js/render3d.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/title3d.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/screens.js"></script>
   <script src="js/ui.js"></script>

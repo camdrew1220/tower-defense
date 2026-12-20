@@ -188,16 +188,77 @@
 
   function audio() { return EE.audio || null; }
 
+  var CHANNEL_LABELS = { master: "Master", music: "Music", sfx: "Sound effects", ambience: "Ambience" };
+
+  function channels() {
+    var a = audio();
+    return a && Array.isArray(a.CHANNELS) && a.CHANNELS.length ? a.CHANNELS : ["master"];
+  }
+
+  // One slider per audio channel (just "Volume" before the channels exist).
+  function buildVolumeRows() {
+    var box = $("set-volumes");
+    box.innerHTML = "";
+    channels().forEach(function (ch) {
+      var row = document.createElement("label");
+      row.className = "setting";
+      row.innerHTML = '<span></span><input type="range" min="0" max="100" step="1"><output></output>';
+      row.firstChild.textContent = channels().length > 1 ? (CHANNEL_LABELS[ch] || ch) : "Volume";
+      var input = row.querySelector("input");
+      input.dataset.channel = ch;
+      input.setAttribute("aria-label", row.firstChild.textContent + " volume");
+      input.addEventListener("input", function () {
+        var a = audio(), v = Number(this.value) / 100;
+        if (a && a.setVolume) a.setVolume(v, ch === "master" ? undefined : ch);
+        if (a && a.setMuted && v > 0 && a.isMuted && a.isMuted()) a.setMuted(false);
+        refreshSettings();
+      });
+      box.appendChild(row);
+    });
+  }
+
   function refreshSettings() {
-    var a = audio(), vol = $("set-volume"), mute = $("set-mute");
-    var v = a && a.getVolume ? a.getVolume() : 0.7;
-    vol.value = Math.round(v * 100);
-    $("set-volume-out").textContent = Math.round(v * 100) + "%";
+    var a = audio(), mute = $("set-mute");
+    Array.prototype.forEach.call($("set-volumes").querySelectorAll("input"), function (input) {
+      var ch = input.dataset.channel;
+      var v = a && a.getVolume ? a.getVolume(ch === "master" ? undefined : ch) : 0.7;
+      if (typeof v !== "number" || isNaN(v)) v = 0.7;
+      input.value = Math.round(v * 100);
+      input.nextElementSibling.textContent = Math.round(v * 100) + "%";
+      input.disabled = !a;
+    });
     mute.checked = !!(a && a.isMuted && a.isMuted());
-    vol.disabled = mute.disabled = !a;
-    $("set-note").textContent = a ? "Sound settings are saved for next time." : "Sound is not fitted to this ship yet.";
+    mute.disabled = !a;
+    $("set-note").textContent = a ? "Settings are saved for next time." : "Sound is not fitted to this ship yet.";
     var mb = $("btn-mute");
     if (mb) { mb.classList.toggle("off", !!(a && a.isMuted && a.isMuted())); mb.disabled = !a; }
+
+    // Graphics: only the 3D view has a quality setting.
+    var has3d = !!(EE.render && EE.render.want3d && EE.render.want3d());
+    var q = EE.render3d ? EE.render3d.loadQuality() : "high";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-quality]"), function (b) {
+      var on = b.dataset.quality === q;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      b.disabled = !has3d;
+    });
+    $("set-quality-note").textContent = has3d
+      ? (q === "high" ? "Shadows and soft light. Choose Low on slower computers." : "No shadows, fewer details: smoother on slower computers.")
+      : "This computer can't show the 3D view, so the flat chart view is used.";
+    var tut = $("set-tutorial");
+    tut.checked = !!(EE.tutorial && EE.tutorial.isEnabled());
+    tut.disabled = !EE.tutorial;
+  }
+
+  function setQuality(app, q) {
+    if (!EE.render3d) return;
+    EE.render3d.saveQuality(q);
+    // Rebuild the battle's 3D view at once; the battle itself carries on.
+    if (app.renderer && app.renderer.kind === "3d" && app.state) {
+      app.renderer = EE.render.createRenderer(document.getElementById("canvas-wrap"), app.state.map, app.renderer);
+    }
+    if (EE.title3d && EE.title3d.setQuality) EE.title3d.setQuality(q);
+    refreshSettings();
   }
 
   // ---------- end of battle and pause ----------
@@ -238,6 +299,10 @@
     app.screen = name;
     ["title", "select", "game"].forEach(function (n) { $("screen-" + n).hidden = n !== name; });
     if (name === "select") { drawChart($("chart-canvas")); renderMarkers(); }
+    var tip = $("tutorial-tip");
+    if (tip && name !== "game") tip.hidden = true;
+    if (EE.title3d) { if (name === "title") EE.title3d.start($("title3d")); else EE.title3d.stop(); }
+    if (EE.audio && typeof EE.audio.onScreen === "function") { try { EE.audio.onScreen(name); } catch (e) { /* keep going */ } }
     renderOverlay(app);
   }
 
@@ -262,6 +327,7 @@
         case "to-select": app.quitToChart(); break;
         case "to-settings": openSettings(app, true); break;
         case "close-settings": openSettings(app, false); break;
+        case "reset-camera": if (app.renderer) EE.render.resetCamera(app.renderer); break;
         case "resume": app.setPaused(false); break;
         case "restart": app.restart(); break;
         case "next-battle": if (app.lastResult && app.lastResult.nextId) app.startBattle(app.lastResult.nextId); break;
@@ -269,10 +335,14 @@
     });
 
     $("settings").addEventListener("click", function (ev) { if (ev.target.id === "settings") openSettings(app, false); });
-    $("set-volume").addEventListener("input", function () {
-      var a = audio(), v = Number(this.value) / 100;
-      if (a && a.setVolume) a.setVolume(v);
-      if (a && a.setMuted && v > 0 && a.isMuted && a.isMuted()) a.setMuted(false);
+    buildVolumeRows();
+    document.querySelectorAll("[data-quality]").forEach(function (b) {
+      b.addEventListener("click", function () { setQuality(app, b.dataset.quality); });
+    });
+    $("set-tutorial").addEventListener("change", function () {
+      if (!EE.tutorial) return;
+      EE.tutorial.setEnabled(this.checked);
+      if (app.ui && EE.ui.restartTutorial) EE.ui.restartTutorial(app.ui);
       refreshSettings();
     });
     $("set-mute").addEventListener("change", function () {

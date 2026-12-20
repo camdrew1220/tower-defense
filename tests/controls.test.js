@@ -58,3 +58,41 @@ test("wave preview lists the next wave's ships", () => {
   p.forEach((row) => { assert.ok(row.count > 0); assert.ok(row.name); });
   assert.ok(M.BATTLES.nile);
 });
+
+test("panel rows: every battery has a range row; shooters can be aimed, others not", () => {
+  const s = G.createGame("nile", { unlocked: ["victory"] });
+  Object.keys(T.TOWER_TYPES).forEach((type, i) => {
+    const def = T.TOWER_TYPES[type];
+    const tower = T.createTower(type, 100 + i, 0, 0);
+    const info = C.towerInfo(s, tower);
+    assert.strictEqual(info.stats[0][0], "Range", type);
+    if (def.fires === false) assert.deepStrictEqual(info.modes, [], type);
+    const shop = C.shopInfo(type);
+    assert.ok(shop.name && shop.meta && shop.stats.length, type);
+    if (def.levels.length > 1) assert.ok(info.upgradeChanges.length > 0, type + " upgrade changes something");
+  });
+});
+
+test("panel rows show a semaphore boost on range and reload", () => {
+  const s = G.createGame("nile");
+  const tower = T.createTower("marines", 1, 0, 0);
+  tower.boost = 0.15;
+  const rows = Object.fromEntries(C.towerInfo(s, tower).stats);
+  assert.match(rows.Range, /\+15%/);
+  assert.match(rows.Reload, /\+15%/);
+  assert.strictEqual(rows.Raiders, "Yes");
+  assert.ok(C.towerInfo(s, tower).upgradeChanges.some((c) => /Damage 7 \u2192 10/.test(c)));
+});
+
+test("a booster battery shows its boost and has no aim or Raiders row", () => {
+  const fake = { id: "booster", name: "Booster", key: "9", cost: 1, fires: false, levels: [{ range: 2, boost: 0.15 }, { range: 2.5, boost: 0.22, upgradeCost: 1 }] };
+  T.TOWER_TYPES.booster = fake;
+  try {
+    const s = G.createGame("nile");
+    const tower = { id: 1, type: "booster", level: 1, range: 2, spent: 1 };
+    const info = C.towerInfo(s, tower);
+    assert.deepStrictEqual(info.modes, []);
+    assert.deepStrictEqual(info.stats.map((r) => r[0]), ["Range", "Boost"]);
+    assert.deepStrictEqual(info.upgradeChanges, ["Range 2 \u2192 2.5", "Boost +15% range and reload \u2192 +22% range and reload"]);
+  } finally { delete T.TOWER_TYPES.booster; }
+});
