@@ -17,7 +17,7 @@ Winning The Nile also unlocks **HMS Victory** for the later battles.
 Each battle's best result is saved in your browser as stars: ★★★ no lives lost, ★★ 10 or more lives left, ★ won.
 
 ## How to play
-- You start with **£150** prize money and **20 lives**.
+- You start with **£200** prize money and **20 lives**.
 - Pick a battery in the shop (or press `1`–`7`), then click a dotted tile beside the channel to build it. The pick stays until you press `Esc` or right-click, so you can build several.
 - Press **Start wave** (or `Enter`). The panel shows which ships the next wave brings; hover a ship for what it does.
 - Every ship sunk pays prize money and clearing a wave pays a bonus. Starting the next wave while ships are still sailing pays a bonus too.
@@ -55,8 +55,17 @@ Every battery has three levels, and each level looks grander. Fireship docks and
 - Put a Semaphore Station in the middle of your best guns, not at the edge, so it boosts as many as it can.
 - HMS Victory is at her best moored inside a bend, where her broadsides reach two stretches of channel.
 
+## Sandbox
+A place to try batteries and upgrades freely. Press **Sandbox** on the Admiralty chart and pick any of the three maps (it's always open, even before you've won anything).
+
+- Prize money and lives are unlimited (shown as ∞). Every battery is available, HMS Victory too, upgrades are free and instant, and selling gives back everything.
+- No waves come on their own. In the **Send ships** panel pick a ship (any of the six, Raider and Flagship included), pick 1, 5 or 10, and press **Send**. **Clear the sea** removes every ship; **Reset map** removes every battery.
+- Click a battery to compare its numbers: damage per shot, reload, range, and the damage it has dealt, ships it has sunk and damage a second since it was built. A `*` means a Semaphore or the signal is speeding it up (hover for which).
+- Speed goes 1×, 2× and 4× (`F` or the speed button), and the signal has no recharge.
+- Nothing is saved: no stars and no unlocks.
+
 ### Keys
-`Space` pause · `1`–`7` pick a battery · `S` signal · `F` 1×/2× speed · `Enter` start the next wave · `R` reset the view · `M` mute · `Esc` cancel or open the pause menu
+`Space` pause · `1`–`7` pick a battery · `S` signal · `F` speed (1×/2×, and 4× in the sandbox) · `Enter` start the next wave · `R` reset the view · `M` mute · `Esc` cancel or open the pause menu
 
 The battle is shown in 3D: scroll (or pinch) to zoom, right-drag to turn the view a little. On a computer without WebGL the game falls back to the flat 2D view.
 

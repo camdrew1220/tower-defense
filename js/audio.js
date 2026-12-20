@@ -582,6 +582,8 @@
     if (ph === "won") return "victory";
     if (ph === "lost") return "defeat";
     if (ph === "wave") return "battle";
+    // The sandbox has no waves: the march plays while sent ships are afloat.
+    if (app.state.sandbox && app.state.enemies && app.state.enemies.length) return "battle";
     return "calm";
   }
 

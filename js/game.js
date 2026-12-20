@@ -9,7 +9,7 @@
   var towersApi = isNode ? require("./towers.js") : window.EE.towers;
   var wavesApi = isNode ? require("./waves.js") : window.EE.waves;
 
-  var START_MONEY = 150;
+  var START_MONEY = 200;
   var START_LIVES = 20;
   var SELL_REFUND = 0.7;
   var HIT_RADIUS = 0.35; // tiles: how close a shot must get to count as a hit

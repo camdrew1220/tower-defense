@@ -18,16 +18,19 @@
       app: app,
       view: { buildType: null, hover: null, selectedId: null },
       els: {
-        battle: $("hud-battle"), money: $("hud-money"), lives: $("hud-lives"), wave: $("hud-wave"),
+        battle: $("hud-battle"), money: $("hud-money"), lives: $("hud-lives"), wave: $("hud-wave"), waveStat: $("hud-wave-stat"),
+        sandbox: $("sandbox-panel"),
         start: $("btn-start-wave"), pause: $("btn-pause"), speed: $("btn-speed"), signal: $("btn-signal"),
         shop: $("shop"), panel: $("battery-panel"), nextWave: $("next-wave"),
         hint: $("hint"), canvases: [$("game"), $("game3d")], camera: $("btn-camera")
       },
-      lastHud: "", lastPanel: "", lastPreview: "", hintText: "", hintUntil: 0
+      lastHud: "", lastPanel: "", lastPreview: "", hintText: "", hintUntil: 0,
+      sb: { type: "gunboat", count: 5, lastNote: "" }
     };
     var flags = ui.els.signal.querySelector(".signal-flags");
     flags.innerHTML = '<i></i><i></i><i></i><i></i>';
     buildShop(ui);
+    buildSandboxPanel(ui);
     bindInput(ui);
     createTip(ui);
     restartTutorial(ui);
@@ -54,7 +57,7 @@
   }
 
   function restartTutorial(ui) {
-    ui.tut = EE.tutorial ? EE.tutorial.create(ui.app.battleId) : null;
+    ui.tut = EE.tutorial && !ui.app.sandbox ? EE.tutorial.create(ui.app.battleId) : null;
     if (ui.tip) { ui.tip.id = ""; ui.tip.el.hidden = true; }
   }
 
@@ -181,6 +184,7 @@
       var def = EE.towers.TOWER_TYPES[ui.view.buildType];
       return "Click a marked tile to build " + def.name + ". Right-click or Esc to cancel.";
     }
+    if (s.sandbox) return s.towers.length ? "Send ships from the Sandbox panel. Click a battery to compare its numbers." : "Sandbox: build any battery for free, then send ships at it.";
     if (s.phase === "build" && s.waveIndex < 0) return "Build a battery, then press Start wave.";
     if (s.phase === "build") return "Between waves: build, upgrade, then send the next wave.";
     return "Click a battery to see its range, upgrade it or change its aim.";
@@ -215,7 +219,7 @@
       if (ui.view.buildType) {
         var check = EE.game.canBuild(state, ui.view.buildType, tile.c, tile.r);
         if (check.ok) {
-          EE.game.buildTower(state, ui.view.buildType, tile.c, tile.r);
+          ui.app.rules().buildTower(state, ui.view.buildType, tile.c, tile.r);
           // Keep the battery picked while the player can afford another one.
           if (ui.view.buildType === "victory" || state.money < EE.towers.TOWER_TYPES[ui.view.buildType].cost) pickBuild(ui, null);
         } else {
@@ -243,7 +247,11 @@
       var app = ui.app;
       if (app.settingsOpen) { if (ev.key === "Escape") EE.screens.openSettings(app, false); return; }
       if (app.screen === "title" && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); app.showScreen("select"); return; }
-      if (app.screen === "select" && ev.key === "Escape") { app.showScreen("title"); return; }
+      if (app.screen === "select" && ev.key === "Escape") {
+        var pick = $("sandbox-pick");
+        if (pick && !pick.hidden) EE.screens.openSandboxPick(false); else app.showScreen("title");
+        return;
+      }
       if (!inBattle(ui)) return;
       var a = C.keyAction(ev.key);
       if (!a) return;
@@ -266,7 +274,7 @@
   function useSignal(ui) {
     var app = ui.app;
     if (app.paused || typeof EE.game.useSignal !== "function") return;
-    if (!EE.game.useSignal(app.state)) {
+    if (!app.rules().useSignal(app.state)) {
       var st = C.signalStatus(app.state);
       if (st && st.active) flash(ui, "The signal is already flying.");
       else if (st) flash(ui, "The signal is recharging (" + Math.round(st.charge * 100) + "%).");
@@ -303,7 +311,7 @@
     if (!t) { if (ui.view.selectedId) ui.view.selectedId = null; p.hidden = true; ui.lastPanel = ""; return; }
     var info = C.towerInfo(state, t);
     var key = [t.id, info.level, info.upgradeCost, info.affordable, info.refund, info.targetMode, state.phase, info.boost, boostCount(state, t)].join("|");
-    if (key === ui.lastPanel) { updateLog(ui, info.log); return; }
+    if (key === ui.lastPanel) { if (state.sandbox) updateSandboxStats(ui, state, t); else updateLog(ui, info.log); return; }
     ui.lastPanel = key;
     p.innerHTML = "";
     p.hidden = false;
@@ -323,16 +331,31 @@
     head.appendChild(close);
     p.appendChild(head);
 
+    ui.logEls = null;
+    ui.sbStats = null;
+    if (state.sandbox) {
+      // Sandbox: the numbers for comparing batteries, refreshed every frame.
+      var sbs = el("dl", "panel-stats sandbox-stats");
+      ui.sbStats = { els: {}, key: "" };
+      EE.sandbox.towerStats(state, t).forEach(function (row) {
+        sbs.appendChild(el("dt", "", row.label));
+        ui.sbStats.els[row.key] = sbs.appendChild(el("dd", ""));
+      });
+      p.appendChild(sbs);
+      updateSandboxStats(ui, state, t);
+      if (info.stats.some(function (r) { return r[0] === "Boost"; })) logBoosted(ui, p, state, t);
+    } else {
     var stats = el("dl", "panel-stats");
     info.stats.forEach(function (row) {
       stats.appendChild(el("dt", "", row[0])); stats.appendChild(el("dd", "", row[1]));
     });
     p.appendChild(stats);
     if (info.blurb) p.appendChild(el("p", "blurb", info.blurb));
+    }
 
     // Ship's Log: this battery's record, refreshed every frame by updateLog.
-    ui.logEls = null;
-    if (info.stats.some(function (r) { return r[0] === "Boost"; })) logBoosted(ui, p, state, t);
+    if (state.sandbox) { /* shown above */ }
+    else if (info.stats.some(function (r) { return r[0] === "Boost"; })) logBoosted(ui, p, state, t);
     else {
     p.appendChild(el("div", "panel-label", "Ship's Log"));
     var log = el("dl", "ships-log");
@@ -367,24 +390,116 @@
     var actions = el("div", "panel-actions");
     var ended = state.phase === "won" || state.phase === "lost";
     if (info.maxLevel > 1) {
-      var up = el("button", "brass", info.upgradable ? "Upgrade £" + info.upgradeCost : "Fully upgraded");
+      var up = el("button", "brass", info.upgradable ? (state.sandbox ? "Upgrade (free)" : "Upgrade £" + info.upgradeCost) : "Fully upgraded");
       up.disabled = !info.upgradable || !info.affordable || ended;
       if (info.upgradable && !info.affordable) up.title = "Not enough prize money";
       up.addEventListener("click", function () {
-        if (EE.game.upgradeTower(state, t.id)) ui.lastPanel = "";
+        if (ui.app.rules().upgradeTower(state, t.id)) ui.lastPanel = "";
         else flash(ui, "Not enough prize money.");
       });
       actions.appendChild(up);
     }
-    var sell = el("button", "brass sell", "Sell £" + info.refund);
+    var sell = el("button", "brass sell", state.sandbox ? "Sell" : "Sell £" + info.refund);
     sell.disabled = ended;
-    sell.title = "Returns 70% of what you spent";
+    sell.title = state.sandbox ? "Sandbox: sold batteries refund everything" : "Returns 70% of what you spent";
     sell.addEventListener("click", function () {
-      EE.game.sellTower(state, t.id);
+      ui.app.rules().sellTower(state, t.id);
       cancel(ui);
     });
     actions.appendChild(sell);
     p.appendChild(actions);
+  }
+
+  function updateSandboxStats(ui, state, t) {
+    if (!ui.sbStats) return;
+    var rows = EE.sandbox.towerStats(state, t);
+    var key = rows.map(function (r) { return r.value; }).join("|");
+    if (key === ui.sbStats.key) return;
+    ui.sbStats.key = key;
+    rows.forEach(function (r) {
+      var d = ui.sbStats.els[r.key];
+      if (!d) return;
+      d.textContent = r.value;
+      d.title = r.note ? "* With the " + r.note : "";
+    });
+  }
+
+  // ---------- sandbox: Send ships, Clear the sea, Reset map ----------
+
+  function buildSandboxPanel(ui) {
+    var box = ui.els.sandbox;
+    if (!box || !EE.sandbox) return;
+    box.innerHTML = "";
+    box.appendChild(el("div", "panel-label", "Send ships"));
+    var ships = el("div", "sb-ships");
+    Object.keys(EE.enemies.ENEMY_TYPES).forEach(function (type) {
+      var def = EE.enemies.ENEMY_TYPES[type];
+      var b = el("button", "sb-ship");
+      b.type = "button";
+      b.dataset.ship = type;
+      b.title = def.name + ": " + (C.SHIP_NOTES ? C.SHIP_NOTES[type] || "" : "");
+      b.appendChild(shipIcon(type));
+      b.appendChild(el("span", "", def.name === "Ship of the line" ? "Ship of line" : def.name));
+      b.addEventListener("click", function () { ui.sb.type = type; markSandbox(ui); });
+      ships.appendChild(b);
+    });
+    box.appendChild(ships);
+    var row = el("div", "sb-row");
+    var seg = el("div", "seg sb-count");
+    seg.setAttribute("role", "radiogroup");
+    seg.setAttribute("aria-label", "How many ships");
+    EE.sandbox.SHIP_COUNTS.forEach(function (n) {
+      var b = el("button", "seg-btn", String(n));
+      b.type = "button";
+      b.dataset.count = n;
+      b.setAttribute("role", "radio");
+      b.addEventListener("click", function () { ui.sb.count = n; markSandbox(ui); });
+      seg.appendChild(b);
+    });
+    row.appendChild(seg);
+    var send = el("button", "brass sb-send", "Send");
+    send.type = "button";
+    send.addEventListener("click", function () {
+      var s = ui.app.state;
+      if (!s || !s.sandbox) return;
+      EE.sandbox.sendShips(s, ui.sb.type, ui.sb.count);
+    });
+    row.appendChild(send);
+    box.appendChild(row);
+    var tools = el("div", "sb-row");
+    var clear = el("button", "brass small", "Clear the sea");
+    clear.type = "button";
+    clear.title = "Remove every ship";
+    clear.addEventListener("click", function () { if (ui.app.state.sandbox) EE.sandbox.clearSea(ui.app.state); });
+    var reset = el("button", "brass small", "Reset map");
+    reset.type = "button";
+    reset.title = "Remove every battery";
+    reset.addEventListener("click", function () { if (ui.app.state.sandbox) { EE.sandbox.resetMap(ui.app.state); cancel(ui); } });
+    tools.appendChild(clear);
+    tools.appendChild(reset);
+    box.appendChild(tools);
+    ui.sb.note = box.appendChild(el("p", "sb-note"));
+    markSandbox(ui);
+  }
+
+  function markSandbox(ui) {
+    var box = ui.els.sandbox;
+    if (!box) return;
+    box.querySelectorAll(".sb-ship").forEach(function (b) { b.classList.toggle("active", b.dataset.ship === ui.sb.type); });
+    box.querySelectorAll(".sb-count .seg-btn").forEach(function (b) {
+      var on = Number(b.dataset.count) === ui.sb.count;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-checked", on ? "true" : "false");
+    });
+  }
+
+  function updateSandboxPanel(ui) {
+    var s = ui.app.state, box = ui.els.sandbox;
+    if (!box) return;
+    box.hidden = !s.sandbox;
+    if (!s.sandbox || !ui.sb.note) return;
+    var text = "Afloat: " + s.enemies.length + (s.sendQueue.length ? " · waiting: " + s.sendQueue.length : "") + " · sunk: " + s.shipsSunk;
+    if (text !== ui.sb.lastNote) { ui.sb.lastNote = text; ui.sb.note.textContent = text; }
   }
 
   // A semaphore's panel says how many batteries it is boosting.
@@ -403,7 +518,7 @@
   function renderNextWave(ui) {
     var s = ui.app.state;
     var early = !!(EE.game.canCallEarly && EE.game.canCallEarly(s));
-    var preview = s.phase === "build" || early ? C.wavePreview(s, EE.enemies, EE.waves) : [];
+    var preview = s.sandbox ? [] : s.phase === "build" || early ? C.wavePreview(s, EE.enemies, EE.waves) : [];
     var key = s.waveIndex + "|" + s.phase + "|" + early + "|" + preview.length;
     if (key === ui.lastPreview) return;
     ui.lastPreview = key;
@@ -445,12 +560,15 @@
     var s = ui.app.state, app = ui.app;
     if (!s) return;
     var early = !!(EE.game.canCallEarly && EE.game.canCallEarly(s));
-    var key = [s.battleId, s.money, s.lives, s.waveIndex, s.phase, early, app.paused, app.speed, ui.view.buildType].join("|");
+    var key = [s.battleId, s.sandbox, s.money, s.lives, s.waveIndex, s.phase, early, app.paused, app.speed, ui.view.buildType].join("|");
     if (key !== ui.lastHud) {
       ui.lastHud = key;
-      ui.els.battle.textContent = s.map.name || (EE.map.BATTLES[s.battleId] || {}).name || "";
-      ui.els.money.textContent = "£" + s.money;
-      ui.els.lives.textContent = s.lives;
+      ui.els.battle.textContent = (s.map.name || (EE.map.BATTLES[s.battleId] || {}).name || "") + (s.sandbox ? " · Sandbox" : "");
+      ui.els.money.textContent = isFinite(s.money) ? "£" + s.money : "∞";
+      ui.els.lives.textContent = isFinite(s.lives) ? s.lives : "∞";
+      if (ui.els.waveStat) ui.els.waveStat.hidden = !!s.sandbox;
+      ui.els.start.hidden = !!s.sandbox;
+      ui.els.shop.parentNode.classList.toggle("sandbox", !!s.sandbox);
       ui.els.lives.classList.toggle("low", s.lives <= 5);
       ui.els.wave.textContent = Math.max(0, s.waveIndex + 1) + " / " + s.waves.length;
       var ended = s.phase === "won" || s.phase === "lost";
@@ -461,6 +579,7 @@
       ui.els.pause.disabled = ended;
       ui.els.speed.textContent = app.speed + "×";
       ui.els.speed.classList.toggle("active", app.speed > 1);
+      ui.els.speed.title = "Game speed: " + app.speeds().join("×, ") + "× (F)";
       Array.prototype.forEach.call(ui.els.shop.children, function (b) {
         var def = EE.towers.TOWER_TYPES[b.dataset.type];
         var locked = C.isTypeLocked(s, b.dataset.type);
@@ -472,6 +591,7 @@
       ui.els.canvases.forEach(function (cv) { if (cv) cv.classList.toggle("building", !!ui.view.buildType); });
     }
     updateSignal(ui);
+    updateSandboxPanel(ui);
     renderPanel(ui);
     renderNextWave(ui);
     updateTip(ui);
@@ -487,6 +607,7 @@
     ui.view.buildType = null; ui.view.selectedId = null; ui.view.hover = null;
     ui.lastHud = ""; ui.lastPanel = ""; ui.lastPreview = ""; ui.hintUntil = 0;
     buildShop(ui);
+    markSandbox(ui);
     restartTutorial(ui);
   }
 

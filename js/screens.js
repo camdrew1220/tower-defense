@@ -300,11 +300,31 @@
     ["title", "select", "game"].forEach(function (n) { $("screen-" + n).hidden = n !== name; });
     if ($("app")) $("app").classList.toggle("in-battle", name === "game");
     if (name === "select") { drawChart($("chart-canvas")); renderMarkers(); }
+    if (name !== "select") openSandboxPick(false);
     var tip = $("tutorial-tip");
     if (tip && name !== "game") tip.hidden = true;
     if (EE.title3d) { if (name === "title") EE.title3d.start($("title3d")); else EE.title3d.stop(); }
     if (EE.audio && typeof EE.audio.onScreen === "function") { try { EE.audio.onScreen(name); } catch (e) { /* keep going */ } }
     renderOverlay(app);
+  }
+
+  // The sandbox's map picker over the chart: every map, locked or not.
+  function openSandboxPick(open) {
+    var box = $("sandbox-pick");
+    if (!box) return;
+    box.hidden = !open;
+    if (!open) return;
+    var maps = $("sandbox-maps");
+    maps.innerHTML = "";
+    EE.controls.battleList().forEach(function (b) {
+      if (!b.available) return;
+      var btn = document.createElement("button");
+      btn.className = "brass";
+      btn.dataset.sandbox = b.id;
+      btn.textContent = b.name;
+      maps.appendChild(btn);
+    });
+    if (maps.firstChild) maps.firstChild.focus();
   }
 
   function openSettings(app, open) {
@@ -319,12 +339,15 @@
     });
 
     document.addEventListener("click", function (ev) {
-      var btn = ev.target.closest("[data-action], [data-battle]");
+      var btn = ev.target.closest("[data-action], [data-battle], [data-sandbox]");
       if (!btn || btn.disabled) return;
       if (audio() && audio().play) audio().play("click");
       if (btn.dataset.battle) { app.startBattle(btn.dataset.battle); return; }
+      if (btn.dataset.sandbox) { openSandboxPick(false); app.startSandbox(btn.dataset.sandbox); return; }
       switch (btn.dataset.action) {
         case "to-title": app.showScreen("title"); break;
+        case "sandbox-open": openSandboxPick(true); break;
+        case "sandbox-close": openSandboxPick(false); break;
         case "to-select": app.quitToChart(); break;
         case "to-settings": openSettings(app, true); break;
         case "close-settings": openSettings(app, false); break;
@@ -362,7 +385,7 @@
   }
 
   var api = {
-    createScreens: createScreens, show: show, openSettings: openSettings,
+    createScreens: createScreens, show: show, openSettings: openSettings, openSandboxPick: openSandboxPick,
     renderOverlay: renderOverlay, refreshSettings: refreshSettings, starsHTML: starsHTML
   };
   (window.EE = window.EE || {}).screens = api;

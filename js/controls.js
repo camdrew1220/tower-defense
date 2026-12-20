@@ -248,7 +248,7 @@
     keyAction: keyAction, battleList: battleList, battleOrder: battleOrder, nextBattleId: nextBattleId,
     starsFor: starsFor, getStars: getStars, isUnlocked: isUnlocked, recordResult: recordResult,
     gameOptions: gameOptions, signalStatus: signalStatus, isTypeLocked: isTypeLocked,
-    towerInfo: towerInfo, shopInfo: shopInfo, statRows: statRows, upgradeChanges: upgradeChanges, shipsLog: shipsLog, setTargetMode: setTargetMode, wavePreview: wavePreview,
+    SHIP_NOTES: SHIP_NOTES, towerInfo: towerInfo, shopInfo: shopInfo, statRows: statRows, upgradeChanges: upgradeChanges, shipsLog: shipsLog, setTargetMode: setTargetMode, wavePreview: wavePreview,
     _resetSession: function () { sessionResults = {}; }
   };
   if (!isNode) window.EE.controls = api;

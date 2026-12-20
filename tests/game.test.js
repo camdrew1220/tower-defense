@@ -9,9 +9,9 @@ function run(state, seconds, step = 1 / 60) {
   for (let t = 0; t < seconds; t += step) { G.update(state, step); state.events.length = 0; }
 }
 
-test("a new battle starts with £150 and 20 lives", () => {
+test("a new battle starts with £200 and 20 lives", () => {
   const s = G.createGame("nile");
-  assert.strictEqual(s.money, 150);
+  assert.strictEqual(s.money, 200);
   assert.strictEqual(s.lives, 20);
   assert.strictEqual(s.phase, "build");
 });
@@ -20,7 +20,7 @@ test("building costs prize money and needs a valid tile", () => {
   const s = G.createGame("nile");
   const cost = T.TOWER_TYPES.marines.cost;
   assert.ok(G.buildTower(s, "marines", 4, 3));
-  assert.strictEqual(s.money, 150 - cost);
+  assert.strictEqual(s.money, 200 - cost);
   assert.strictEqual(G.canBuild(s, "marines", 4, 3).ok, false, "occupied");
   assert.strictEqual(G.canBuild(s, "marines", 5, 2).ok, false, "channel");
   s.money = 10;
