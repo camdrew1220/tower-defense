@@ -8,13 +8,13 @@ const M = require("../js/map.js");
 
 const BATTLE_IDS = ["nile", "copenhagen", "trafalgar"];
 
-test("every battle has 15 waves of known ships, ending with the flagship", () => {
+test("every battle has 10 waves of known ships, ending with the flagship", () => {
   for (const id of BATTLE_IDS) {
     const waves = W.getWaves(id);
-    assert.strictEqual(waves.length, 15, id);
+    assert.strictEqual(waves.length, 10, id);
     waves.forEach((w, i) => {
       w.groups.forEach((g) => assert.ok(E.ENEMY_TYPES[g.type], `${id} wave ${i + 1}: ${g.type}`));
-      assert.strictEqual(W.hasBoss(w), i === 14, `${id} wave ${i + 1} flagship`);
+      assert.strictEqual(W.hasBoss(w), i === 9, `${id} wave ${i + 1} flagship`);
     });
   }
 });
@@ -32,7 +32,7 @@ test("waves get harder: health scaling and ship count rise through a battle, and
   const totals = BATTLE_IDS.map((id) => {
     const waves = W.getWaves(id);
     for (let i = 1; i < waves.length; i++) assert.ok(waves[i].hpScale > waves[i - 1].hpScale, `${id} wave ${i + 1}`);
-    assert.ok(strength(waves[14]) > strength(waves[0]) * 5, `${id} last wave much stronger than first`);
+    assert.ok(strength(waves[9]) > strength(waves[0]) * 5, `${id} last wave much stronger than first`);
     return waves.reduce((sum, w) => sum + strength(w), 0);
   });
   assert.ok(totals[0] < totals[1] && totals[1] < totals[2], "Nile < Copenhagen < Trafalgar");
@@ -56,12 +56,12 @@ test("wave preview lists ship types in arrival order with counts and flotillas",
 
 test("ships spawn with the wave's health scaling", () => {
   const s = G.createGame("nile");
-  s.waveIndex = 13; // so the next wave is the 15th
+  s.waveIndex = 8; // so the next wave is the 10th
   G.startNextWave(s);
   for (let t = 0; t < 30; t += 1 / 60) { G.update(s, 1 / 60); s.events.length = 0; }
   const boss = s.enemies.find((e) => e.type === "flagship");
   assert.ok(boss, "flagship has sailed");
-  assert.strictEqual(boss.maxHp, Math.round(E.ENEMY_TYPES.flagship.hp * s.waves[14].hpScale));
+  assert.strictEqual(boss.maxHp, Math.round(E.ENEMY_TYPES.flagship.hp * s.waves[9].hpScale));
   assert.ok(boss.boss);
 });
 

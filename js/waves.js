@@ -14,57 +14,43 @@
     return { type: "longboat", count: packs * size, interval: 0.35, delay: delay || 0, bunch: size, gap: gap || 4 };
   }
 
-  // 15 waves per battle. The last wave of each brings the enemy flagship.
+  // 10 waves per battle. Early waves teach, the middle waves bring in new
+  // ship types, and wave 10 brings the enemy flagship with escorts.
   var WAVE_LISTS = {
     nile: [
       [g("gunboat", 6, 2.0)],
-      [g("gunboat", 9, 1.5)],
-      [g("cutter", 6, 1.2), g("gunboat", 4, 2.0, 5)],
+      [g("gunboat", 7, 1.5), g("cutter", 4, 1.2, 6)],
       [flotilla(2, 5, 0, 5), g("gunboat", 5, 1.6, 6)],
       [g("gunboat", 6, 1.4), g("raider", 3, 3.0, 3)],
-      [g("liner", 1, 1), g("gunboat", 6, 1.3, 3), g("cutter", 4, 1.0, 9)],
-      [g("cutter", 12, 0.8), flotilla(2, 5, 4, 5)],
-      [g("liner", 2, 5.0), flotilla(3, 6, 2, 4)],
-      [g("raider", 5, 2.2), g("gunboat", 8, 1.2, 2)],
-      [g("liner", 3, 4.0), g("cutter", 8, 0.8, 6), g("raider", 2, 3.0, 8)],
-      [g("gunboat", 14, 0.9), flotilla(3, 6, 5, 4)],
-      [g("raider", 6, 1.8), g("liner", 3, 3.5, 4), g("cutter", 6, 0.8, 10)],
-      [g("cutter", 14, 0.7), g("raider", 4, 2.0, 4), g("gunboat", 10, 1.0, 6)],
-      [g("liner", 5, 3.0), flotilla(4, 6, 3, 4), g("gunboat", 10, 1.0, 10)],
+      [g("liner", 1, 1), g("gunboat", 6, 1.3, 3), g("cutter", 5, 1.0, 9)],
+      [g("cutter", 10, 0.8), flotilla(3, 5, 4, 5)],
+      [g("liner", 2, 5.0), g("raider", 4, 2.2, 3), g("gunboat", 8, 1.2, 6)],
+      [g("liner", 3, 4.0), g("cutter", 8, 0.8, 6), g("raider", 3, 3.0, 8)],
+      [g("gunboat", 12, 0.9), g("liner", 3, 3.5, 4), flotilla(3, 6, 8, 4)],
       [g("gunboat", 8, 1.2), g("cutter", 6, 0.8, 4), g("flagship", 1, 1, 10), g("liner", 2, 4.0, 13), g("raider", 3, 2.0, 16)]
     ],
     copenhagen: [
       [g("gunboat", 8, 1.6)],
       [g("cutter", 8, 1.0), g("gunboat", 4, 1.6, 6)],
-      [flotilla(3, 5, 0, 4), g("gunboat", 6, 1.4, 4)],
-      [g("raider", 4, 2.5), g("gunboat", 8, 1.2, 2)],
-      [g("liner", 2, 4.0), g("cutter", 8, 0.8, 4)],
-      [g("gunboat", 12, 0.9), g("raider", 4, 2.0, 6)],
+      [flotilla(3, 5, 0, 4), g("raider", 3, 2.5, 4)],
+      [g("liner", 2, 4.0), g("gunboat", 8, 1.2, 2)],
+      [g("raider", 5, 2.0), g("cutter", 10, 0.8, 4)],
       [flotilla(4, 6, 0, 3.5), g("liner", 2, 4.0, 5)],
-      [g("cutter", 16, 0.6), g("raider", 5, 1.8, 5)],
-      [g("liner", 4, 3.0), g("gunboat", 10, 1.0, 4)],
-      [g("raider", 8, 1.5), flotilla(3, 6, 4, 4)],
-      [g("liner", 5, 2.5), g("cutter", 12, 0.6, 6)],
-      [g("gunboat", 18, 0.7), g("raider", 6, 1.5, 4), flotilla(2, 6, 10, 4)],
-      [g("liner", 6, 2.2), g("raider", 6, 1.6, 6), g("cutter", 10, 0.6, 10)],
-      [flotilla(6, 6, 0, 3), g("liner", 5, 2.5, 6), g("gunboat", 12, 0.8, 10)],
+      [g("liner", 4, 3.0), g("raider", 5, 1.8, 4), g("gunboat", 10, 1.0, 6)],
+      [g("cutter", 14, 0.6), g("raider", 6, 1.6, 5), flotilla(2, 6, 10, 4)],
+      [g("liner", 6, 2.2), g("raider", 6, 1.6, 6), g("gunboat", 12, 0.8, 10)],
       [g("liner", 3, 3.0), g("raider", 6, 1.5, 4), g("flagship", 1, 1, 12), g("cutter", 10, 0.6, 14), g("gunboat", 10, 0.9, 18)]
     ],
     trafalgar: [
       [g("gunboat", 10, 1.3), g("cutter", 4, 1.0, 6)],
       [g("cutter", 12, 0.8), flotilla(2, 6, 5, 4)],
-      [g("liner", 2, 4.0), g("gunboat", 10, 1.1, 3)],
-      [g("raider", 6, 2.0), flotilla(3, 6, 3, 4)],
-      [g("liner", 3, 3.5), g("cutter", 12, 0.7, 5)],
-      [g("gunboat", 18, 0.7), g("raider", 6, 1.6, 4)],
-      [flotilla(5, 6, 0, 3), g("liner", 4, 3.0, 4)],
-      [g("raider", 10, 1.3), g("cutter", 12, 0.6, 6)],
-      [g("liner", 6, 2.5), g("gunboat", 14, 0.8, 4)],
-      [g("cutter", 20, 0.5), flotilla(4, 6, 4, 3), g("raider", 6, 1.5, 8)],
-      [g("liner", 8, 2.2), g("raider", 8, 1.4, 6)],
-      [g("gunboat", 24, 0.6), g("liner", 5, 2.5, 4), flotilla(4, 6, 10, 3)],
-      [g("raider", 12, 1.1), g("liner", 6, 2.2, 5), g("cutter", 16, 0.5, 10)],
-      [g("liner", 10, 1.8), flotilla(6, 6, 2, 3), g("gunboat", 16, 0.7, 12)],
+      [g("liner", 2, 4.0), g("raider", 4, 2.0, 3)],
+      [g("gunboat", 16, 0.7), flotilla(3, 6, 3, 4)],
+      [g("liner", 4, 3.0), g("raider", 6, 1.6, 4), g("cutter", 10, 0.7, 6)],
+      [flotilla(5, 6, 0, 3), g("liner", 4, 3.0, 4), g("raider", 6, 1.4, 8)],
+      [g("liner", 6, 2.5), g("gunboat", 16, 0.8, 4)],
+      [g("raider", 10, 1.2), g("cutter", 16, 0.5, 6), g("liner", 4, 2.5, 10)],
+      [g("liner", 8, 2.0), flotilla(5, 6, 2, 3), g("raider", 8, 1.3, 12)],
       [g("liner", 4, 2.5), g("raider", 8, 1.3, 4), g("flagship", 1, 1, 10), g("cutter", 14, 0.5, 12), g("liner", 4, 2.5, 18), g("raider", 6, 1.3, 22)]
     ]
   };
@@ -72,9 +58,9 @@
   // Ships toughen as a battle goes on: health is multiplied by
   // base * (1 + growth * waveIndex). Later battles start tougher and grow faster.
   var SCALING = {
-    nile: { base: 1.0, growth: 0.16 },
-    copenhagen: { base: 1.05, growth: 0.17 },
-    trafalgar: { base: 1.25, growth: 0.29 }
+    nile: { base: 1.0, growth: 0.18 },
+    copenhagen: { base: 1.05, growth: 0.13 },
+    trafalgar: { base: 1.25, growth: 0.28 }
   };
 
   var WAVES = {};
