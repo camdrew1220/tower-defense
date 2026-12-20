@@ -50,6 +50,7 @@
     app.renderer = EE.render.createRenderer(document.getElementById("game"), app.state.map);
     app.ui = EE.ui.createUI(app);
     window.EE.app = app;
+    if (EE.audio) EE.audio.bindControls(null, null); // gesture unlock + M key; settings UI calls the api
 
     var last = performance.now(), acc = 0, clock = 0;
     function frame(now) {
@@ -63,6 +64,7 @@
       }
       saveResult(app.state.events);
       EE.render.handleEvents(app.renderer, app.state.events, app.state);
+      if (EE.audio) EE.audio.handleEvents(app.state.events);
       app.state.events.length = 0;
       EE.render.draw(app.renderer, app.state, app.ui.view, visualDt, clock);
       EE.ui.update(app.ui);
