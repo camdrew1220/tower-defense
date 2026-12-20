@@ -18,3 +18,36 @@ Newest at the bottom. Each entry: what was decided and why.
 12. **Minimal interface for now.** HUD (prize money, lives, wave), shop, battery panel with Sell, next-wave line, Start/Next wave, Pause, and a shared overlay for pause/victory/defeat with "Fight again". Keys: 1 picks Royal Marines, Space pauses, Esc or right-click cancels. Phase 2 replaces this with the full screens.
 13. **`node --test tests/` entry point.** On Node 22 a folder argument is resolved as a module, so `tests/index.js` loads every `*.test.js` beside it. Works on older and newer Node too.
 14. **Coastline drawing.** Land is drawn once to an offscreen canvas as merged shapes (shallows, foam, beach, then grass inset), so tiles read as one coast. Water and wavelets are animated each frame underneath it.
+
+## Phase 2: battles and progress (2026-12-20)
+
+1. **Copenhagen map:** a narrow channel with five tight turns that doglegs between Middle Ground sandbanks and the city shore along the south. Lots of sand beside the channel, so plenty of build sites but short stretches between turns.
+2. **Trafalgar map:** mostly open sea, a 56-tile serpentine route from the north edge to the south edge (Nile is 28, Copenhagen 38), with Cape Trafalgar on the west and east edges and small islets to build on. Longer route means more time under fire, so phase 3 balances its waves to be the hardest.
+3. **`BATTLE_ORDER` and `unlockedBy` live in map.js** beside the battle definitions, so a new battle is one entry. Copenhagen is unlocked by winning The Nile, Trafalgar by Copenhagen.
+4. **save.js API** (agreed with the screens thread): `isUnlocked(id)`, `getStars(id)`, `recordResult(id, livesLeft, won)` returning stars earned, `starsFor(livesLeft)`, plus `isVictoryUnlocked()` (HMS Victory after The Nile) and `totalStars()`. Stars: 3 = 20 lives left, 2 = 10+, 1 = won.
+5. **One localStorage key, `ee.progress`,** holding `{ battles: { id: { stars, bestLives, plays } } }`. Only the best stars and best lives are kept. Settings use `ee.settings` (screens thread). Storage is injected (`createStore(storage)`) so tests use a fake; every read and write is in try/catch and progress falls back to memory.
+6. **main.js saves the result itself** when it sees `victory` or `defeat`, once per battle, so progress is saved even before the end screens exist. `recordResult` keeps the best, so the interface calling it too is harmless.
+7. **`app.startBattle(id)`** refuses locked battles and builds a new renderer, because the coastline layer is drawn once per map.
+8. **Battles without waves borrow The Nile's** (`getWaves` fallback) so Copenhagen and Trafalgar are playable now; the waves thread replaces this with 15 waves per battle.
+
+## Sound (2026-12-20)
+
+1. **One module, `js/audio.js`, driven by game events.** main.js passes each frame's `state.events` to `EE.audio.handleEvents()`, so logic stays silent and new events only need a line in `soundsForEvent`. Loaded before ui.js; works in Node for tests (a fake AudioContext checks every recipe builds).
+2. **All sounds synthesised.** Cannons are a falling sine thump plus filtered noise (lower filter and longer tail for big guns), muskets a short high noise crack, splashes swept band-passed noise, creaking wood a pitch-bending sawtooth through a narrow filter, the ship's bell inharmonic sine partials struck twice, the bosun's whistle a rising sine with a warble, the fanfare filtered sawtooth "brass", the defeat drum four low sine hits.
+3. **Event to sound:** fire by battery (Marines musket; carronade and long gun deep cannon; chain-shot sharp cannon; HMS Victory a rolling broadside; unknown batteries a mid cannon), hit thud, miss and carronade burst splash, sunk creak plus big splash, spawn of a ship of the line or flagship creak, build bosun's whistle, sell coins, upgrade two rising notes, signal a short brass call, wave start bell, victory fanfare, defeat drum, leak a falling two-note sigh. Menus can `play("click")`.
+4. **Throttle per sound.** The same sound can't restart within a short gap (40 ms musket, 300 ms broadside, etc.), so many batteries firing at 2× speed don't clip; a compressor on the master bus catches the rest.
+5. **Volume and mute live in audio.js**, saved to localStorage `ee.audio` (try/catch). Gain is volume squared so the slider feels even. The settings screen (screens thread) calls `setVolume`, `setMuted`, `getVolume`, `isMuted`, `onChange`; no HUD markup is added here to avoid clashing with that work. M toggles mute.
+6. **Unlock on first gesture.** Browsers block audio until a click or key press, so the first pointerdown or keydown anywhere creates/resumes the AudioContext; sounds before that are skipped silently.
+
+## Screens and interface (2026-12-20)
+
+1. **Three screens plus overlays.** `title`, `select` (sea chart) and `game` are sections swapped by `app.showScreen`; pause, victory and defeat are cards over the battle canvas so the battle stays visible behind them; settings is one modal reachable from the title and the pause menu. The loop only simulates on the game screen, and never while paused or in settings.
+2. **Menu buttons use `data-action`,** handled by one delegated click listener in screens.js. Adding a button is markup plus one `case`.
+3. **Interface rules live in `js/controls.js`, which runs in Node:** key mapping, the battle list with unlocks and stars, star rules, the battery panel's numbers and the wave preview. They are tested without a browser.
+4. **Features from parallel threads are feature-detected.** The panel shows Upgrade only if `game.upgradeTower` and `towers.upgradeCost` exist, the signal button only if `game.signalStatus` exists, and progress falls back to session memory if `save.js` is missing. Names were agreed with the batteries, battles and sound threads, so merge order does not matter.
+5. **Sea chart is drawn on a canvas from rough lon/lat coastlines** (Britain, Europe, Scandinavia, North Africa, main islands), with lat/long lines, rhumb lines, a compass rose and Nelson's course in dotted red. Battle cards are DOM buttons placed at each battle's real position, so they stay crisp and clickable. Locked battles say what to win first.
+6. **Settings use audio.js as the source of truth** (it already saves `ee.audio`), so there is no second settings store. A HUD note button mutes; the settings modal has volume and mute.
+7. **Keys:** Space pause, 1–5 pick a battery, S signal, F toggles 1×/2×, Enter starts the next wave, Esc cancels a pick or selection and otherwise opens the pause menu; M mute comes from audio.js. Keys are ignored while typing in a slider or with Ctrl/Cmd held.
+8. **Shop and preview icons reuse the battle artwork** (`render.drawTower`, `render.drawShip` on small canvases), so new batteries and ships appear in the interface with no extra work.
+9. **Leaving the tab during a wave pauses the battle,** so a player who switches away doesn't come back to lost lives.
+10. **HMS Victory is passed to `createGame` as unlocked** when `save.isVictoryUnlocked()` is true; a locked shop item explains it unlocks after The Nile.

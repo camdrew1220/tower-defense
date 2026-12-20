@@ -1,0 +1,58 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const C = require("../js/controls.js");
+const G = require("../js/game.js");
+const T = require("../js/towers.js");
+const M = require("../js/map.js");
+
+test("keyboard: Space pauses, S signals, Esc cancels, F speeds up", () => {
+  assert.deepStrictEqual(C.keyAction(" "), { action: "pause" });
+  assert.deepStrictEqual(C.keyAction("s"), { action: "signal" });
+  assert.deepStrictEqual(C.keyAction("S"), { action: "signal" });
+  assert.deepStrictEqual(C.keyAction("Escape"), { action: "cancel" });
+  assert.deepStrictEqual(C.keyAction("f"), { action: "speed" });
+  assert.strictEqual(C.keyAction("q"), null);
+});
+
+test("keyboard: number keys pick the battery with that key", () => {
+  Object.keys(T.TOWER_TYPES).forEach((id) => {
+    assert.deepStrictEqual(C.keyAction(String(T.TOWER_TYPES[id].key)), { action: "pick", type: id });
+  });
+});
+
+test("battle list follows the campaign order and starts with The Nile open", () => {
+  const list = C.battleList();
+  assert.deepStrictEqual(list.map((b) => b.id), C.battleOrder());
+  assert.strictEqual(list[0].id, "nile");
+  assert.strictEqual(list[0].unlocked, true);
+  list.forEach((b) => { assert.ok(b.name); assert.strictEqual(typeof b.stars, "number"); });
+  assert.strictEqual(C.nextBattleId("nile"), list[1] ? list[1].id : null);
+  assert.strictEqual(C.nextBattleId(list[list.length - 1].id), null);
+});
+
+test("stars: 3 with no lives lost, 2 with 10 or more, 1 for any win", () => {
+  assert.strictEqual(C.starsFor(G.START_LIVES, true), 3);
+  assert.strictEqual(C.starsFor(12, true), 2);
+  assert.strictEqual(C.starsFor(3, true), 1);
+});
+
+test("battery panel numbers: refund is 70% of spend, modes cover all four", () => {
+  const s = G.createGame("nile");
+  const t = G.buildTower(s, "marines", 4, 3);
+  const info = C.towerInfo(s, t);
+  assert.strictEqual(info.refund, Math.floor(t.spent * 0.7));
+  assert.deepStrictEqual(info.modes, ["first", "last", "strongest", "closest"]);
+  assert.ok(C.setTargetMode(s, t, "strongest"));
+  assert.strictEqual(t.targetMode, "strongest");
+  assert.strictEqual(C.setTargetMode(s, t, "sideways"), false);
+});
+
+test("wave preview lists the next wave's ships", () => {
+  const s = G.createGame("nile");
+  const E = require("../js/enemies.js");
+  const W = require("../js/waves.js");
+  const p = C.wavePreview(s, E, W);
+  assert.ok(p.length > 0);
+  p.forEach((row) => { assert.ok(row.count > 0); assert.ok(row.name); });
+  assert.ok(M.BATTLES.nile);
+});

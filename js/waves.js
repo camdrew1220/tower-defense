@@ -16,7 +16,8 @@
   var WAVE_BONUS_BASE = 20;   // bonus for clearing wave 1
   var WAVE_BONUS_STEP = 5;    // extra bonus per later wave
 
-  function getWaves(battleId) { return WAVES[battleId] || []; }
+  // Battles without their own waves yet borrow The Nile's, so every map is playable.
+  function getWaves(battleId) { return WAVES[battleId] || WAVES.nile; }
 
   // Flattens a wave into a time-sorted list of { time, type }.
   function buildSchedule(wave) {

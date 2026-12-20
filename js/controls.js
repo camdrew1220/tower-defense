@@ -104,7 +104,9 @@
 
   // Options for createGame: HMS Victory is unlocked once The Nile is won.
   function gameOptions() {
-    return getStars("nile") > 0 ? { unlocked: ["victory"] } : {};
+    var sv = saveApi();
+    var open = sv && typeof sv.isVictoryUnlocked === "function" ? sv.isVictoryUnlocked() : getStars("nile") > 0;
+    return open ? { unlocked: ["victory"] } : {};
   }
 
   // ---------- battery panel ----------

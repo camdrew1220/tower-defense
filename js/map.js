@@ -40,8 +40,63 @@
       // Waypoints in tile coordinates (tile centres are at n + 0.5).
       // The first and last points lie just off the map edge.
       waypoints: [[-1, 2], [5, 2], [5, 8], [14, 8], [14, 4], [20, 4]]
+    },
+
+    copenhagen: {
+      id: "copenhagen",
+      name: "Copenhagen",
+      place: "King's Deep",
+      year: 1801,
+      note: "Nelson put his telescope to his blind eye and fought on past the shoals of King's Deep.",
+      unlockedBy: "nile",
+      // A narrow channel that doglegs between the Middle Ground sandbanks
+      // and the city shore. Enters from the west, leaves to the east.
+      layout: [
+        "sss...ssrs..........",
+        "ss....ssss....sggs..",
+        "CCCCC.........ssss..",
+        "..ssCsssCCCCC....sss",
+        "..ssCsgsCsrsCsss.sss",
+        "..ssCsssCsssCsgsCCCC",
+        "....CCCCC...CsgsCsss",
+        ".....sss.sssCsssCsgg",
+        "sssssssssss.CsssCsgg",
+        "ggggggggggggCCCCCsgg",
+        "gggggggggggsssssssss",
+        "gggggggggggssggggggg"
+      ],
+      waypoints: [[-1, 2], [4, 2], [4, 6], [8, 6], [8, 3], [12, 3], [12, 9], [16, 9], [16, 5], [20, 5]]
+    },
+
+    trafalgar: {
+      id: "trafalgar",
+      name: "Trafalgar",
+      place: "off Cape Trafalgar",
+      year: 1805,
+      note: "England expects that every man will do his duty: the signal flown before the great battle.",
+      unlockedBy: "copenhagen",
+      // Open sea: a long serpentine route from the north edge to the south
+      // edge, past Cape Trafalgar (west and east) and scattered islets.
+      layout: [
+        "ggsC.....sgs........",
+        "ggsCsrs.CCCCCC......",
+        "ggsCsss.Csss.Csrs.ss",
+        "ss.CCCCCC....Csss.sg",
+        ".............CCCCCsg",
+        "......CCCCCC.....Csg",
+        "....ssCssrsCsggs.Csg",
+        "....gsCssssCssss.Css",
+        "....gsC....CCCCCCC..",
+        "....ssCssssss..ss...",
+        "..ssssCCCCCCCCCsg...",
+        "..sggs.ssssss.Csg..."
+      ],
+      waypoints: [[3, -1], [3, 3], [8, 3], [8, 1], [13, 1], [13, 4], [17, 4], [17, 8], [11, 8], [11, 5], [6, 5], [6, 10], [14, 10], [14, 12]]
     }
   };
+
+  // Battles in campaign order; each unlocks the next when won.
+  var BATTLE_ORDER = ["nile", "copenhagen", "trafalgar"];
 
   function isWater(code) { return code === TILE.SEA || code === TILE.CHANNEL; }
   function isLand(code) { return code === TILE.SAND || code === TILE.GRASS || code === TILE.ROCK; }
@@ -127,7 +182,7 @@
   }
 
   var api = {
-    COLS: COLS, ROWS: ROWS, TILE: TILE, BATTLES: BATTLES,
+    COLS: COLS, ROWS: ROWS, TILE: TILE, BATTLES: BATTLES, BATTLE_ORDER: BATTLE_ORDER,
     createMap: createMap, tileAt: tileAt, isBuildable: isBuildable, besideChannel: besideChannel,
     isWater: isWater, isLand: isLand, buildPath: buildPath, positionAt: positionAt, pathTiles: pathTiles
   };

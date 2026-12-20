@@ -44,8 +44,8 @@
 
   // Where each battle is fought, and where its card sits on the chart.
   var CHART_SPOTS = {
-    nile: { lon: 30.1, lat: 31.3, card: "left" },
-    copenhagen: { lon: 12.6, lat: 55.7, card: "below" },
+    nile: { lon: 30.1, lat: 31.3, card: "above" },
+    copenhagen: { lon: 12.6, lat: 55.7, card: "right" },
     trafalgar: { lon: -6.0, lat: 36.2, card: "right" }
   };
   var LON0 = -12, LON1 = 34, LAT0 = 60, LAT1 = 28;
@@ -105,7 +105,7 @@
 
     // Sea names in the old style.
     g.fillStyle = "rgba(60, 40, 20, 0.55)"; g.font = "italic 15px Georgia, serif";
-    [["Atlantic Ocean", -11.5, 46], ["North Sea", 1.5, 56.5], ["Mediterranean Sea", 12, 34.3], ["Bay of Biscay", -8, 45.6]].forEach(function (t) {
+    [["Atlantic", -11.6, 43.6], ["Ocean", -11.6, 42.4], ["North Sea", 1.5, 56.5], ["Mediterranean Sea", 12, 34.3], ["Bay of Biscay", -7.5, 45.4]].forEach(function (t) {
       var q = project(w, h, t[1], t[2]); g.fillText(t[0], q.x, q.y);
     });
 
@@ -120,7 +120,8 @@
     });
     g.stroke(); g.setLineDash([]);
 
-    drawCompass(g, 380, 150, 46);
+    var rose = project(w, h, -9, 32.5);
+    drawCompass(g, rose.x, rose.y, 38);
 
     // A frame around the chart.
     g.strokeStyle = "#4a321a"; g.lineWidth = 3; g.strokeRect(6, 6, w - 12, h - 12);
@@ -211,7 +212,7 @@
     $("end-stars").innerHTML = won ? starsHTML(r.stars) : "";
     $("end-text").textContent = won
       ? "The enemy fleet is broken at " + r.battleName + ". " + s.shipsSunk + " ships sunk, " + s.lives + " of " + EE.game.START_LIVES + " lives left."
-      : "Too many ships slipped past the line at " + r.battleName + ". " + s.shipsSunk + " ships sunk by wave " + (s.waveIndex + 1) + " of " + s.waves.length + ".";
+      : "Too many ships slipped past the line at " + r.battleName + ". " + s.shipsSunk + " ships sunk by wave " + Math.max(1, s.waveIndex + 1) + " of " + s.waves.length + ".";
     var next = r.nextId && EE.controls.battleList().find(function (b) { return b.id === r.nextId; });
     var canNext = !!(won && next && next.unlocked);
     $("btn-next-battle").hidden = !canNext;
