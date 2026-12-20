@@ -19,7 +19,7 @@
   var WAVE_LISTS = {
     nile: [
       [g("gunboat", 6, 2.0)],
-      [g("gunboat", 7, 1.5), g("cutter", 4, 1.2, 6)],
+      [g("gunboat", 6, 1.6), g("cutter", 3, 1.4, 8)],
       [flotilla(2, 5, 0, 5), g("gunboat", 5, 1.6, 6)],
       [g("gunboat", 6, 1.4), g("raider", 3, 3.0, 3)],
       [g("liner", 1, 1), g("gunboat", 6, 1.3, 3), g("cutter", 5, 1.0, 9)],
@@ -58,9 +58,9 @@
   // Ships toughen as a battle goes on: health is multiplied by
   // base * (1 + growth * waveIndex). Later battles start tougher and grow faster.
   var SCALING = {
-    nile: { base: 1.0, growth: 0.18 },
+    nile: { base: 0.95, growth: 0.13 },
     copenhagen: { base: 1.05, growth: 0.13 },
-    trafalgar: { base: 1.25, growth: 0.28 }
+    trafalgar: { base: 1.25, growth: 0.30 }
   };
 
   var WAVES = {};

@@ -55,6 +55,9 @@ const PLANS = {
   slowers: { order: ["marines", "marines", "carronade", "marines", "chainshot", "longgun", "chainshot", "carronade", "longgun", "marines"], upgradeAfter: 4, upgrade: ["marines", "longgun", "carronade", "chainshot", "victory"] },
   // The version 2 batteries: fireships against big ships, a semaphore behind the guns.
   fire: { order: ["marines", "marines", "fireship", "marines", "longgun", "semaphore", "fireship", "carronade", "longgun", "marines"], upgradeAfter: 6, upgrade: ["fireship", "longgun", "semaphore", "marines", "victory"] },
+  // Mostly fireships, and a semaphore-boosted gun line, to check neither new battery wins on its own.
+  fireships: { order: ["marines", "marines", "fireship", "fireship", "marines", "fireship"], upgradeAfter: 5, upgrade: ["fireship", "marines"] },
+  semaphore: { order: ["marines", "marines", "marines", "longgun", "semaphore", "longgun", "carronade", "longgun", "marines"], upgradeAfter: 6, upgrade: ["longgun", "semaphore", "carronade", "marines"] },
   // No upgrades at all, to check upgrades matter.
   noUpgrades: { order: ["marines", "marines", "marines", "carronade", "chainshot", "longgun", "carronade", "marines", "longgun"], upgradeAfter: Infinity, upgrade: [] }
 };
