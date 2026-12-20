@@ -113,6 +113,7 @@
     if (ov.ghost && h) {
       ov.ghost.position.set(h.c + 0.5, EE.world3d.heightAt(rd, h.c, h.r), h.r + 0.5);
       if (ov.ghost.userData.ship) ov.ghost.rotation.y = -EE.game.channelHeading(state.map.path, h.c + 0.5, h.r + 0.5);
+      else if (ov.ghost.userData.facesChannel) ov.ghost.rotation.y = -EE.game.channelFacing(state.map.path, h.c + 0.5, h.r + 0.5);
     }
   }
 

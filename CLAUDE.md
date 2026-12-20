@@ -21,11 +21,12 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 ## Conventions
 - Each file is an IIFE that exposes one api object as `window.EE.<name>` in the browser and `module.exports` in Node. Logic files get dependencies with `typeof module !== "undefined" ? require("./x.js") : window.EE.x`.
 - Game units are tiles, not pixels (1 = one tile; tile centre = col + 0.5). render2d.js multiplies by `TILE_SIZE` (48 px). The map is 20×12. In 3D, world x = tile x, world z = tile y, y up, sea level 0; a game angle `a` is `rotation.y = -a`.
-- Logic never draws or plays sound. `game.update()` pushes events (`fire`, `hit`, `miss`, `burst`, `sunk`, `leak`, `build`, `upgrade`, `sell`, `signal`, `signalEnd`, `spawn`, `waveStart`, `earlyWave`, `waveCleared`, `victory`, `defeat`) into `state.events`; main.js hands them to render and audio, then clears them.
+- Logic never draws or plays sound. `game.update()` pushes events (`fire`, `hit`, `miss`, `burst`, `sunk`, `leak`, `build`, `upgrade`, `sell`, `signal`, `signalEnd`, `spawn`, `waveStart`, `earlyWave`, `waveCleared`, `victory`, `defeat`, and for the Fireship dock `launch`, `ram`, `ignite`, `burnEnd`, `fireshipLost`) into `state.events`; main.js hands them to render and audio, then clears them.
 - Game phases: `build` (between waves), `wave`, `won`, `lost`.
 - Fixed logic step of 1/60 s in main.js; speed-up runs more steps, pause runs none.
 - No frameworks, ES modules, fetch of local files, or external assets. Wrap localStorage in try/catch.
 - To add a battle: add it to `BATTLES` and `BATTLE_ORDER` in map.js (with `unlockedBy`); a test checks channel tiles match its waypoints.
 - To add a ship or battery: add its stats to `ENEMY_TYPES` / `TOWER_TYPES`, a 3D builder to `MODELS` in ships3d.js / towers3d.js, and a 2D draw function to `SHIP_DRAWERS` / `TOWER_DRAWERS` in render2d.js (also used for shop icons).
 - Battles have 10 waves each (waves.js).
+- Fireships sailing are in `state.fireships`; a burning ship has `burnTimer > 0`. Semaphore boosts are recomputed every step (`tower.boost`, `tower.boostedBy`, `tower.range` includes it; `game.boostLinks`).
 - Batteries have levels 1–3 (`TOWER_TYPES[type].levels`); HMS Victory is `placement: "water"`, `unique`, `locked` (unlock via `createGame(id, { unlocked: ["victory"] })`).

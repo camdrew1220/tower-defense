@@ -51,6 +51,32 @@
         { range: 4.9, reload: 2.0, damage: 95, upgradeCost: 170 }
       ]
     },
+    fireship: {
+      id: "fireship", name: "Fireship Dock", key: "6", cost: 90, projectileSpeed: 0,
+      hitsRaiders: false, placement: "land", fires: false, fireship: true,
+      blurb: "Every few seconds sends a burning fireship up the channel to ram the enemy and set it ablaze. Fire spreads to ships close by. Enemy guns can sink a fireship before it arrives. Cannot hit Raiders.",
+      // range: how far from the dock it spots ships to send a fireship at.
+      // reload: seconds between launches. damage: the ram. burn: fire damage
+      // per second for burnTime seconds (fire ignores armour). spread: fire
+      // jumps to ships this close to a rammed one. count: fireships per launch.
+      // hp: how much enemy fire a fireship takes before it sinks.
+      levels: [
+        { range: 3.2, reload: 5.0, damage: 25, burn: 15, burnTime: 4, spread: 1.0, count: 1, hp: 40 },
+        { range: 3.5, reload: 3.6, damage: 32, burn: 18, burnTime: 4.5, spread: 1.1, count: 1, hp: 50, upgradeCost: 75 },
+        { range: 3.8, reload: 3.4, damage: 42, burn: 26, burnTime: 5, spread: 1.35, count: 2, hp: 60, upgradeCost: 140 }
+      ]
+    },
+    semaphore: {
+      id: "semaphore", name: "Semaphore Station", key: "7", cost: 140, projectileSpeed: 0,
+      hitsRaiders: false, placement: "land", fires: false, support: true,
+      blurb: "A shutter telegraph that fires nothing. Every battery in its range gets more range and reloads faster. Several stations don't stack: the strongest applies.",
+      // boost: added share of range and of reload speed for batteries in range.
+      levels: [
+        { range: 2.5, boost: 0.15 },
+        { range: 3.0, boost: 0.22, upgradeCost: 100 },
+        { range: 3.5, boost: 0.30, upgradeCost: 160 }
+      ]
+    },
     victory: {
       id: "victory", name: "HMS Victory", key: "5", cost: 300, projectileSpeed: 11,
       hitsRaiders: true, placement: "water", unique: true, locked: true, broadside: true,
@@ -71,11 +97,18 @@
 
   var MAX_LEVEL = 3;
   var TARGET_MODES = ["first", "last", "strongest", "closest"];
-  var STAT_KEYS = ["range", "reload", "damage", "splash", "slow", "slowTime"];
+  var STAT_KEYS = ["range", "reload", "damage", "splash", "slow", "slowTime", "burn", "burnTime", "spread", "count", "hp", "boost"];
 
+  // Sets the level's stats. baseRange is the range before any semaphore
+  // boost; game.update keeps tower.range = baseRange * (1 + tower.boost).
+  // A semaphore's own boost is its level's; tower.boost on other batteries
+  // is what they receive (towerBoost), so the station keeps its stat apart.
   function applyLevel(tower) {
     var l = TOWER_TYPES[tower.type].levels[tower.level - 1];
-    STAT_KEYS.forEach(function (k) { tower[k] = l[k] !== undefined ? l[k] : 0; });
+    STAT_KEYS.forEach(function (k) { if (k !== "boost") tower[k] = l[k] !== undefined ? l[k] : 0; });
+    tower.baseRange = tower.range;
+    if (TOWER_TYPES[tower.type].support) tower.gives = l.boost || 0;
+    tower.range = tower.baseRange * (1 + (tower.boost || 0));
   }
 
   function createTower(type, id, col, row) {
@@ -84,6 +117,7 @@
     var tower = {
       id: id, type: type, col: col, row: row, x: col + 0.5, y: row + 0.5, level: 1,
       cooldown: 0, angle: -Math.PI / 2, heading: 0, targetMode: "first", spent: t.cost,
+      boost: 0, boostedBy: 0,
       // Ship's Log: this battery's own battle record, shown in its panel.
       log: { shots: 0, damage: 0, sunk: 0 }
     };
@@ -178,8 +212,11 @@
   // Advances the tower's reload. Returns the shots fired this step (often none).
   // rateMultiplier > 1 reloads faster (the England Expects signal).
   function updateTower(tower, dt, enemies, rateMultiplier) {
-    tower.cooldown = Math.max(0, tower.cooldown - dt * (rateMultiplier || 1));
     var def = TOWER_TYPES[tower.type];
+    if (def.support) return [];
+    // A semaphore boost speeds reloading too, on top of the signal.
+    tower.cooldown = Math.max(0, tower.cooldown - dt * (rateMultiplier || 1) * (1 + (tower.boost || 0)));
+    if (def.fireship) return []; // game.js launches fireships when the dock is ready
     if (def.broadside) {
       // A moored ship keeps her heading and fires both broadsides together.
       if (tower.cooldown > 0) return [];
@@ -199,11 +236,37 @@
     return [makeShot(tower, target)];
   }
 
+  // ---------- Semaphore boosts ----------
+
+  // The strongest semaphore whose range reaches this battery, or null.
+  // Stations never boost each other, and boosts do not stack.
+  function boostSource(tower, towers) {
+    if (TOWER_TYPES[tower.type].support) return null;
+    var best = null;
+    for (var i = 0; i < towers.length; i++) {
+      var s = towers[i];
+      if (s === tower || !TOWER_TYPES[s.type].support) continue;
+      if (Math.hypot(s.x - tower.x, s.y - tower.y) > s.range + 1e-9) continue;
+      if (!best || s.gives > best.gives || (s.gives === best.gives && s.id < best.id)) best = s;
+    }
+    return best;
+  }
+
+  // Sets boost, boostedBy and the boosted range on every battery.
+  function applyBoosts(towers) {
+    towers.forEach(function (t) {
+      var src = boostSource(t, towers);
+      t.boost = src ? src.gives : 0;
+      t.boostedBy = src ? src.id : 0;
+      t.range = t.baseRange * (1 + t.boost);
+    });
+  }
+
   var api = {
     TOWER_TYPES: TOWER_TYPES, TARGET_MODES: TARGET_MODES, MAX_LEVEL: MAX_LEVEL,
     createTower: createTower, upgradeCost: upgradeCost, nextLevelStats: nextLevelStats, levelUp: levelUp,
     isRaider: isRaider, canHit: canHit, inRange: inRange, findTarget: findTarget, sideOf: sideOf,
-    nextMode: nextMode, updateTower: updateTower
+    nextMode: nextMode, updateTower: updateTower, boostSource: boostSource, applyBoosts: applyBoosts
   };
   if (typeof window !== "undefined") (window.EE = window.EE || {}).towers = api;
   if (typeof module !== "undefined") module.exports = api;

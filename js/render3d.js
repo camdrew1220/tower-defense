@@ -196,6 +196,7 @@
     EE.world3d.update(rd, state, dt, time);
     syncShips(rd, state, dt, time);
     syncTowers(rd, state, dt, time);
+    if (EE.towers3d.syncFireships) EE.towers3d.syncFireships(rd, state, dt, time);
     EE.effects3d.update(rd, state, dt, time);
     EE.overlay3d.update(rd, state, view, dt, time);
     rd.gl.render(rd.scene, rd.camera);

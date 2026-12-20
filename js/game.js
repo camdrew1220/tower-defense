@@ -28,7 +28,7 @@
       unlocked: unlocked, signal: { active: 0, recharge: 0 },
       battleId: battleId, map: map,
       money: START_MONEY, lives: START_LIVES,
-      enemies: [], towers: [], projectiles: [], events: [],
+      enemies: [], towers: [], projectiles: [], fireships: [], events: [],
       waves: wavesApi.getWaves(battleId),
       waveIndex: -1, waveTime: 0, schedule: [], phase: "build",
       time: 0, nextId: 1, shipsSunk: 0
@@ -87,8 +87,13 @@
     if (towersApi.TOWER_TYPES[type].broadside) {
       tower.heading = channelHeading(state.map.path, tower.x, tower.y);
       tower.angle = tower.heading;
+    } else {
+      // A land battery faces the channel (its model, and its gun until it aims).
+      tower.heading = channelFacing(state.map.path, tower.x, tower.y);
+      tower.angle = tower.heading;
     }
     state.towers.push(tower);
+    towersApi.applyBoosts(state.towers);
     emit(state, "build", { towerId: tower.id, towerType: type, x: tower.x, y: tower.y });
     return tower;
   }
@@ -103,6 +108,18 @@
       if (d < best - 1e-9) { best = d; angle = s.angle; }
     });
     return angle;
+  }
+
+  // Direction from (x, y) to the nearest point of the channel.
+  function channelFacing(path, x, y) {
+    var best = Infinity, px = x + 1, py = y;
+    path.segments.forEach(function (s) {
+      var dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
+      var t = Math.max(0, Math.min(1, ((x - s.a.x) * dx + (y - s.a.y) * dy) / (dx * dx + dy * dy)));
+      var qx = s.a.x + dx * t, qy = s.a.y + dy * t, d = Math.hypot(qx - x, qy - y);
+      if (d < best - 1e-9) { best = d; px = qx; py = qy; }
+    });
+    return Math.atan2(py - y, px - x);
   }
 
   function findTower(state, id) {
@@ -127,6 +144,7 @@
     var t = findTower(state, towerId);
     state.money -= check.cost;
     towersApi.levelUp(t);
+    towersApi.applyBoosts(state.towers);
     emit(state, "upgrade", { towerId: t.id, towerType: t.type, level: t.level, x: t.x, y: t.y, cost: check.cost });
     return true;
   }
@@ -172,6 +190,7 @@
     var t = state.towers[i];
     var refund = Math.floor(t.spent * SELL_REFUND);
     state.towers.splice(i, 1);
+    towersApi.applyBoosts(state.towers);
     state.money += refund;
     emit(state, "sell", { towerId: t.id, x: t.x, y: t.y, refund: refund });
     return refund;
@@ -278,6 +297,170 @@
     state.projectiles = state.projectiles.filter(function (p) { return !p.done; });
   }
 
+  // ---------- Semaphore links ----------
+
+  // The semaphore station boosting this battery, or null.
+  function boostedBy(state, tower) {
+    return tower && tower.boostedBy ? findTower(state, tower.boostedBy) : null;
+  }
+
+  // Every boost as { from: station, to: battery }, for drawing linking lines.
+  function boostLinks(state) {
+    var links = [];
+    state.towers.forEach(function (t) {
+      var s = boostedBy(state, t);
+      if (s) links.push({ from: s, to: t });
+    });
+    return links;
+  }
+
+  // ---------- Fireships ----------
+
+  var FIRESHIP_SPEED = 1.8;     // tiles per second, against the enemy's flow
+  var FIRESHIP_REACH = 2.5;     // a fireship sails at most range * this far, then burns out
+  var RAM_RADIUS = 0.45;        // tiles: how close it must get to ram a ship
+  var ENEMY_GUN_RANGE = 1.4;    // tiles: enemy ships fire on a fireship this close
+  // Damage per second each ship type's guns do to a fireship in range.
+  var ENEMY_GUNS = { gunboat: 10, cutter: 6, liner: 26, longboat: 3, raider: 8, flagship: 45 };
+
+  // Sailing distance along a route of the point nearest (x, y).
+  function pathDistAt(path, x, y) {
+    var best = Infinity, at = 0;
+    path.segments.forEach(function (s) {
+      var dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
+      var t = Math.max(0, Math.min(1, ((x - s.a.x) * dx + (y - s.a.y) * dy) / (dx * dx + dy * dy)));
+      var d = Math.hypot(s.a.x + dx * t - x, s.a.y + dy * t - y);
+      if (d < best - 1e-9) { best = d; at = s.start + s.length * t; }
+    });
+    return at;
+  }
+
+  function canBurn(e) { return e.alive && !towersApi.isRaider(e); }
+
+  // A ship the dock would send a fireship at: in range, on the channel and
+  // not yet past the dock (a fireship only sails against the flow).
+  function dockHasTarget(state, dock, launchDist) {
+    return state.enemies.some(function (e) {
+      return canBurn(e) && e.path === state.map.path && e.dist <= launchDist + 0.3 &&
+        Math.hypot(e.x - dock.x, e.y - dock.y) <= dock.range;
+    });
+  }
+
+  function launchFireships(state, dock) {
+    if (dock.cooldown > 0) return;
+    var path = state.map.path;
+    if (dock.launchDist === undefined) dock.launchDist = pathDistAt(path, dock.x, dock.y);
+    if (!dockHasTarget(state, dock, dock.launchDist)) return;
+    dock.cooldown = dock.reload;
+    var n = dock.count || 1;
+    for (var i = 0; i < n; i++) {
+      // A pair sails abreast, a little apart, the second a boat's length behind.
+      var lane = n > 1 ? (i === 0 ? -0.16 : 0.16) : 0;
+      var f = {
+        id: state.nextId++, towerId: dock.id, dist: dock.launchDist + i * 0.35, start: dock.launchDist,
+        reach: dock.range * FIRESHIP_REACH, lane: lane, hp: dock.hp, maxHp: dock.hp,
+        damage: dock.damage, burn: dock.burn, burnTime: dock.burnTime, spread: dock.spread,
+        x: dock.x, y: dock.y, angle: 0, alive: true
+      };
+      placeFireship(f, path);
+      state.fireships.push(f);
+      emit(state, "launch", { towerId: dock.id, fireshipId: f.id, x: f.x, y: f.y, angle: f.angle });
+    }
+  }
+
+  function placeFireship(f, path) {
+    var p = mapApi.positionAt(path, f.dist);
+    f.angle = p.angle + Math.PI;
+    f.x = p.x - Math.sin(p.angle) * f.lane;
+    f.y = p.y + Math.cos(p.angle) * f.lane;
+  }
+
+  // Sets a ship ablaze. Fire from a ram can jump to neighbours; caught fire cannot.
+  function ignite(state, f, e, spreads) {
+    var fresh = !(e.burnTimer > 0);
+    e.burnDps = Math.max(fresh ? 0 : e.burnDps, f.burn);
+    e.burnTimer = Math.max(e.burnTimer || 0, f.burnTime);
+    e.burnBy = f.towerId;
+    if (spreads) { e.burnSpread = f.spread; e.burnSource = f; }
+    if (fresh) emit(state, "ignite", { enemyId: e.id, x: e.x, y: e.y, spread: !spreads });
+  }
+
+  function updateFireships(state, dt) {
+    var path = state.map.path;
+    state.fireships.forEach(function (f) {
+      if (!f.alive) return;
+      // Enemy guns in range pound it as it closes.
+      state.enemies.forEach(function (e) {
+        if (e.alive && Math.hypot(e.x - f.x, e.y - f.y) <= ENEMY_GUN_RANGE) f.hp -= (ENEMY_GUNS[e.type] || 8) * dt;
+      });
+      if (f.hp <= 0) {
+        f.alive = false;
+        emit(state, "fireshipLost", { fireshipId: f.id, x: f.x, y: f.y, shotDown: true });
+        return;
+      }
+      f.dist -= FIRESHIP_SPEED * dt;
+      placeFireship(f, path);
+      var target = null, bestD = RAM_RADIUS;
+      state.enemies.forEach(function (e) {
+        if (!canBurn(e)) return;
+        var d = Math.hypot(e.x - f.x, e.y - f.y);
+        if (d <= bestD) { bestD = d; target = e; }
+      });
+      if (target) {
+        f.alive = false;
+        emit(state, "ram", { fireshipId: f.id, enemyId: target.id, x: target.x, y: target.y });
+        ignite(state, f, target, true);
+        strike(state, { towerId: f.towerId, towerType: "fireship", slow: 0 }, target, f.damage);
+        return;
+      }
+      if (f.dist <= 0 || f.start - f.dist >= f.reach) {
+        f.alive = false;
+        emit(state, "fireshipLost", { fireshipId: f.id, x: f.x, y: f.y, shotDown: false });
+      }
+    });
+    state.fireships = state.fireships.filter(function (f) { return f.alive; });
+  }
+
+  // Burning ships take damage every step (fire ignores armour) and a ship
+  // that was rammed sets alight any ship that comes close while it burns.
+  function updateBurning(state, dt) {
+    state.enemies.forEach(function (e) {
+      if (!(e.burnTimer > 0) || !e.alive) return;
+      if (e.burnSpread) {
+        state.enemies.forEach(function (o) {
+          if (o !== e && canBurn(o) && !(o.burnTimer > 0) && Math.hypot(o.x - e.x, o.y - e.y) <= e.burnSpread) {
+            ignite(state, e.burnSource, o, false);
+          }
+        });
+      }
+      e.burnAcc = (e.burnAcc || 0) + e.burnDps * Math.min(dt, e.burnTimer);
+      e.burnTimer = Math.max(0, e.burnTimer - dt);
+      // Whole points only, so health stays an integer like every other hit.
+      var whole = Math.floor(e.burnAcc);
+      if (whole > 0) {
+        e.burnAcc -= whole;
+        burnDamage(state, e, whole);
+      }
+      if (e.burnTimer === 0 && e.alive) {
+        e.burnSpread = 0; e.burnSource = null; e.burnAcc = 0;
+        emit(state, "burnEnd", { enemyId: e.id });
+      }
+    });
+  }
+
+  function burnDamage(state, e, amount) {
+    var before = e.hp;
+    e.hp = Math.max(0, e.hp - amount);
+    var owner = findTower(state, e.burnBy);
+    if (owner && owner.log) owner.log.damage += before - e.hp;
+    if (e.hp > 0) return;
+    e.alive = false;
+    if (owner && owner.log) owner.log.sunk++;
+    state.money += e.reward;
+    state.shipsSunk++;
+    emit(state, "sunk", { enemyId: e.id, enemyType: e.type, x: e.x, y: e.y, angle: e.angle, reward: e.reward });
+  }
+
   // Advances the battle by dt seconds (callers should pass small steps).
   function update(state, dt) {
     if (state.phase !== "wave" && state.phase !== "build") return;
@@ -306,6 +489,9 @@
       }
     });
 
+    updateBurning(state, dt);
+    towersApi.applyBoosts(state.towers);
+
     state.towers.forEach(function (t) {
       var rate = state.signal.active > 0 ? SIGNAL_BOOST : 1;
       towersApi.updateTower(t, dt, state.enemies, rate).forEach(function (shot) {
@@ -313,7 +499,10 @@
         if (t.log) t.log.shots++;
         emit(state, "fire", { towerId: t.id, towerType: t.type, x: t.x, y: t.y, angle: shot.angle, side: shot.side || 0, heading: t.heading });
       });
+      if (towersApi.TOWER_TYPES[t.type].fireship) launchFireships(state, t);
     });
+
+    updateFireships(state, dt);
 
     updateProjectiles(state, dt);
     state.enemies = state.enemies.filter(function (e) { return e.alive; });
@@ -342,7 +531,8 @@
     SIGNAL_DURATION: SIGNAL_DURATION, SIGNAL_RECHARGE: SIGNAL_RECHARGE, SIGNAL_BOOST: SIGNAL_BOOST,
     createGame: createGame, canBuild: canBuild, buildTower: buildTower, sellTower: sellTower,
     isUnlocked: isUnlocked, canPlaceOn: canPlaceOn, canUpgrade: canUpgrade, upgradeTower: upgradeTower,
-    channelHeading: channelHeading, setTargetMode: setTargetMode, useSignal: useSignal, signalStatus: signalStatus, findTower: findTower,
+    channelHeading: channelHeading, channelFacing: channelFacing, pathDistAt: pathDistAt, boostedBy: boostedBy, boostLinks: boostLinks,
+    FIRESHIP_SPEED: FIRESHIP_SPEED, ENEMY_GUNS: ENEMY_GUNS, ENEMY_GUN_RANGE: ENEMY_GUN_RANGE, setTargetMode: setTargetMode, useSignal: useSignal, signalStatus: signalStatus, findTower: findTower,
     towerAt: towerAt, startNextWave: startNextWave, canCallEarly: canCallEarly, earlyReward: earlyReward, hasNextWave: hasNextWave, update: update
   };
   if (typeof window !== "undefined") (window.EE = window.EE || {}).game = api;

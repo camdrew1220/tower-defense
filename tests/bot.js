@@ -20,11 +20,27 @@ function coverage(path, x, y, range) {
 
 function bestSite(state, type) {
   const def = towersApi.TOWER_TYPES[type];
+  if (def.support) return bestStationSite(state, type);
   let best = null, bestScore = 0;
   for (let r = 0; r < state.map.rows; r++) for (let c = 0; c < state.map.cols; c++) {
     if (!game.canPlaceOn(state, type, c, r) || game.towerAt(state, c, r)) continue;
     let s = coverage(state.map.path, c + 0.5, r + 0.5, def.range);
     if (def.hitsRaiders) s += 0.6 * coverage(state.map.raiderPath, c + 0.5, r + 0.5, def.range);
+    if (s > bestScore) { bestScore = s; best = { c, r }; }
+  }
+  return best;
+}
+
+// A semaphore goes where it reaches the most batteries (weighted by their cost).
+function bestStationSite(state, type) {
+  const range = towersApi.TOWER_TYPES[type].range;
+  let best = null, bestScore = 0;
+  for (let r = 0; r < state.map.rows; r++) for (let c = 0; c < state.map.cols; c++) {
+    if (!game.canPlaceOn(state, type, c, r) || game.towerAt(state, c, r)) continue;
+    let s = 0;
+    state.towers.forEach((t) => {
+      if (!towersApi.TOWER_TYPES[t.type].support && Math.hypot(t.x - c - 0.5, t.y - r - 0.5) <= range) s += t.spent;
+    });
     if (s > bestScore) { bestScore = s; best = { c, r }; }
   }
   return best;
@@ -37,6 +53,8 @@ const PLANS = {
   mixed: { order: ["marines", "marines", "marines", "carronade", "chainshot", "longgun", "carronade", "marines", "longgun"], upgradeAfter: 5, upgrade: ["longgun", "carronade", "marines", "chainshot", "victory"] },
   heavy: { order: ["marines", "marines", "marines", "longgun", "carronade", "longgun", "marines", "carronade"], upgradeAfter: 6, upgrade: ["longgun", "carronade", "marines", "victory"] },
   slowers: { order: ["marines", "marines", "carronade", "marines", "chainshot", "longgun", "chainshot", "carronade", "longgun", "marines"], upgradeAfter: 4, upgrade: ["marines", "longgun", "carronade", "chainshot", "victory"] },
+  // The version 2 batteries: fireships against big ships, a semaphore behind the guns.
+  fire: { order: ["marines", "marines", "fireship", "marines", "longgun", "semaphore", "fireship", "carronade", "longgun", "marines"], upgradeAfter: 6, upgrade: ["fireship", "longgun", "semaphore", "marines", "victory"] },
   // No upgrades at all, to check upgrades matter.
   noUpgrades: { order: ["marines", "marines", "marines", "carronade", "chainshot", "longgun", "carronade", "marines", "longgun"], upgradeAfter: Infinity, upgrade: [] }
 };

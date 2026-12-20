@@ -597,10 +597,121 @@
     g.closePath();
   }
 
+  // A little fireship seen from above, bow along +x. burning: flames on deck.
+  function drawFireshipBoat(g, s, time, burning, seed) {
+    g.fillStyle = burning ? "#2b211b" : "#3a2a1a";
+    g.beginPath();
+    g.moveTo(9 * s, 0); g.quadraticCurveTo(4 * s, -4 * s, -6 * s, -3.4 * s);
+    g.lineTo(-6 * s, 3.4 * s); g.quadraticCurveTo(4 * s, 4 * s, 9 * s, 0);
+    g.closePath(); g.fill();
+    g.fillStyle = "#6a4a2a"; g.fillRect(-4 * s, -1.6 * s, 8 * s, 3.2 * s);
+    if (!burning) {
+      g.fillStyle = "#e9dfc4"; g.fillRect(0.5 * s, -4.5 * s, 1.6 * s, 9 * s);
+      return;
+    }
+    for (var i = 0; i < 3; i++) {
+      var fx = (-3 + i * 3) * s, f = 1 + 0.3 * Math.sin(time * 13 + i * 1.7 + seed);
+      g.fillStyle = "rgba(255,110,20,0.85)";
+      g.beginPath(); g.arc(fx, 0, 3.2 * s * f, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(255,220,90,0.9)";
+      g.beginPath(); g.arc(fx, 0, 1.6 * s * f, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  // Fireship dock: a timber quay facing the channel, a slipway with the next
+  // fireship being readied, a tarred shed and pitch barrels.
+  function drawFireshipDock(g, tower, time, ghost) {
+    g.save(); g.translate(tower.x * TS, tower.y * TS);
+    if (ghost) g.globalAlpha = 0.6;
+    g.rotate(tower.heading || 0);
+    var stone = tower.level >= 2;
+    g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(-17, -17, 32, 36);
+    g.fillStyle = stone ? "#9d968a" : "#8f6a45"; g.fillRect(-19, -19, 32, 38);
+    g.strokeStyle = stone ? "#6e685e" : "#5f3f20"; g.lineWidth = 1;
+    for (var i = -19; i < 13; i += 6) { g.beginPath(); g.moveTo(i, -19); g.lineTo(i, 19); g.stroke(); }
+    // slipways out over the water
+    var slips = tower.level >= 3 ? [-9, 9] : [0];
+    var ready = tower.reload ? 1 - Math.min(1, (tower.cooldown || 0) / tower.reload) : 1;
+    slips.forEach(function (z) {
+      g.fillStyle = "#4e3320"; g.fillRect(10, z - 5, 14, 10);
+      g.strokeStyle = "#2a1a0e";
+      for (var k = 12; k < 24; k += 3) { g.beginPath(); g.moveTo(k, z - 5); g.lineTo(k, z + 5); g.stroke(); }
+      if (ready > 0.1) {
+        g.save(); g.translate(16 + 4 * ready, z); drawFireshipBoat(g, 0.55 + 0.45 * ready, time, false, 0); g.restore();
+      }
+    });
+    // tarred shed at the back and pitch barrels
+    g.fillStyle = "#1e1812"; g.fillRect(-18, -9, 10, 18);
+    g.strokeStyle = "#3a2a1a"; g.beginPath(); g.moveTo(-13, -9); g.lineTo(-13, 9); g.stroke();
+    g.fillStyle = "#4a2f17";
+    [[-4, -14], [1, -14], [-4, 14], [1, 14]].slice(0, 2 + tower.level).forEach(function (b) {
+      g.beginPath(); g.arc(b[0], b[1], 2.6, 0, Math.PI * 2); g.fill();
+    });
+    g.restore();
+  }
+
+  // Semaphore station: a hut and a tall shutter frame; the six shutters
+  // flick between black and white while it relays signals.
+  function drawSemaphore(g, tower, time, ghost) {
+    g.save(); g.translate(tower.x * TS, tower.y * TS);
+    if (ghost) g.globalAlpha = 0.6;
+    var stone = tower.level >= 2;
+    g.fillStyle = "rgba(0,0,0,0.22)"; octagon(g, 2, 3, 18); g.fill();
+    g.fillStyle = stone ? "#9b958a" : "#9c7a4a"; octagon(g, 0, 0, 18); g.fill();
+    g.strokeStyle = stone ? "#6f6a60" : "#6e5532"; g.lineWidth = 1.5; g.stroke();
+    g.rotate(tower.heading || 0);
+    if (tower.level >= 3) { g.fillStyle = "#bdb5a5"; g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill(); g.strokeStyle = "#7b7469"; g.stroke(); }
+    else { g.fillStyle = stone ? "#ece7da" : "#7a5232"; g.fillRect(-11, -8, 14, 16); g.fillStyle = stone ? "#4a4f57" : "#5c3a2a"; g.fillRect(-11, -8, 14, 3); }
+    // the frame, across the tower, with two columns of three shutters
+    g.fillStyle = "#3a2616"; g.fillRect(2, -11, 3, 22);
+    var step = Math.floor(time * 2 + (tower.id || 0) * 0.37);
+    for (var i = 0; i < 6; i++) {
+      var open = ((step * 2654435761 + i * 40503) >>> 7) % 3 !== 0;
+      var col = i % 2, row = i >> 1;
+      g.fillStyle = open ? "#f2eee2" : "#151311";
+      g.fillRect(-1 + col * 7, -10 + row * 7, 5, 5);
+    }
+    g.restore();
+  }
+
   var TOWER_DRAWERS = {
     marines: drawMarines, carronade: drawCarronade, chainshot: drawChainshot,
-    longgun: drawLonggun, victory: drawVictory
+    longgun: drawLonggun, fireship: drawFireshipDock, semaphore: drawSemaphore, victory: drawVictory
   };
+
+  // Dashed blue lines from each semaphore to the batteries it boosts.
+  function drawBoostLinks(g, state, time) {
+    if (!EE.game.boostLinks) return;
+    var links = EE.game.boostLinks(state);
+    if (!links.length) return;
+    g.save();
+    g.strokeStyle = "rgba(120, 170, 230, 0.55)"; g.lineWidth = 1.5; g.setLineDash([4, 5]);
+    g.lineDashOffset = -time * 10;
+    links.forEach(function (l) {
+      g.beginPath(); g.moveTo(l.from.x * TS, l.from.y * TS); g.lineTo(l.to.x * TS, l.to.y * TS); g.stroke();
+    });
+    g.restore();
+  }
+
+  // Fireships under way, and flames on burning enemy ships.
+  function drawFireships(g, state, time) {
+    (state.fireships || []).forEach(function (f) {
+      g.save(); g.translate(f.x * TS, f.y * TS); g.rotate(f.angle);
+      drawFireshipBoat(g, 1.1, time, true, f.id);
+      g.restore();
+    });
+  }
+  function drawBurning(g, state, time) {
+    state.enemies.forEach(function (e) {
+      if (!(e.burnTimer > 0)) return;
+      for (var i = 0; i < 3; i++) {
+        var a = e.id * 1.3 + i * 2.1, fx = e.x * TS + Math.cos(a) * 5, fy = e.y * TS + Math.sin(a) * 4;
+        var f = 1 + 0.3 * Math.sin(time * 12 + i + e.id);
+        g.fillStyle = "rgba(255,110,20,0.75)"; g.beginPath(); g.arc(fx, fy - 2, 4.5 * f, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "rgba(255,225,100,0.85)"; g.beginPath(); g.arc(fx, fy - 3, 2 * f, 0, Math.PI * 2); g.fill();
+      }
+    });
+  }
 
   function drawTower(g, tower, time, ghost) {
     (TOWER_DRAWERS[tower.type] || drawMarines)(g, tower, time, ghost);
@@ -851,6 +962,9 @@
     state.enemies.forEach(function (e) {
       drawShip(g, e.type, e.x * TS, e.y * TS, smoothAngle(rd, e, dt), time, e.id);
     });
+    drawBurning(g, state, time);
+    drawFireships(g, state, time);
+    drawBoostLinks(g, state, time);
     state.towers.forEach(function (t) { drawTower(g, t, time, false); });
     var signal = state.signal && state.signal.active > 0;
     if (signal) state.towers.forEach(function (t) { drawSignalFlags(g, t, time); });
@@ -871,7 +985,8 @@
       drawRange(g, h.c + 0.5, h.r + 0.5, def.range, ok);
       if (ok) {
         var heading = EE.game.channelHeading(state.map.path, h.c + 0.5, h.r + 0.5);
-        drawTower(g, { type: view.buildType, x: h.c + 0.5, y: h.r + 0.5, angle: -Math.PI / 2, heading: heading, id: 0, level: 1 }, time, true);
+        if (!def.broadside) heading = EE.game.channelFacing(state.map.path, h.c + 0.5, h.r + 0.5);
+        drawTower(g, { type: view.buildType, x: h.c + 0.5, y: h.r + 0.5, angle: heading, heading: heading, id: 0, level: 1 }, time, true);
       }
       g.strokeStyle = ok ? "#fff4c8" : "#e04040"; g.lineWidth = 2;
       g.strokeRect(h.c * TS + 1, h.r * TS + 1, TS - 2, TS - 2);
