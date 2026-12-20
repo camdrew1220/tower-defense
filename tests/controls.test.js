@@ -11,6 +11,8 @@ test("keyboard: Space pauses, S signals, Esc cancels, F speeds up", () => {
   assert.deepStrictEqual(C.keyAction("S"), { action: "signal" });
   assert.deepStrictEqual(C.keyAction("Escape"), { action: "cancel" });
   assert.deepStrictEqual(C.keyAction("f"), { action: "speed" });
+  assert.deepStrictEqual(C.keyAction("r"), { action: "camera" });
+  assert.deepStrictEqual(C.keyAction("R"), { action: "camera" });
   assert.strictEqual(C.keyAction("q"), null);
 });
 

@@ -49,7 +49,9 @@ Each battle's best result is saved in your browser as stars: ★★★ no lives 
 - Watch the wave preview for Raiders and ships of the line, and build for them before the wave starts.
 
 ### Keys
-`Space` pause · `1`–`5` pick a battery · `S` signal · `F` 1×/2× speed · `Enter` start the next wave · `M` mute · `Esc` cancel or open the pause menu
+`Space` pause · `1`–`5` pick a battery · `S` signal · `F` 1×/2× speed · `Enter` start the next wave · `R` reset the view · `M` mute · `Esc` cancel or open the pause menu
+
+The battle is shown in 3D: scroll (or pinch) to zoom, right-drag to turn the view a little. On a computer without WebGL the game falls back to the flat 2D view.
 
 Settings (volume and mute) are on the title screen and in the pause menu.
 

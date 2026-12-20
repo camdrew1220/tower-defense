@@ -41,7 +41,7 @@
     startBattle: function (battleId) {
       if (!EE.map.BATTLES[battleId] || !EE.controls.isUnlocked(battleId)) return false;
       app.battleId = battleId;
-      app.renderer = EE.render.createRenderer(document.getElementById("game"), EE.map.createMap(battleId));
+      app.renderer = EE.render.createRenderer(document.getElementById("canvas-wrap"), EE.map.createMap(battleId), app.renderer);
       app.speed = 1;
       app.restart();
       app.showScreen("game");
@@ -79,7 +79,7 @@
 
   function boot() {
     app.state = EE.game.createGame(app.battleId, EE.controls.gameOptions());
-    app.renderer = EE.render.createRenderer(document.getElementById("game"), app.state.map);
+    app.renderer = EE.render.createRenderer(document.getElementById("canvas-wrap"), app.state.map);
     app.ui = EE.ui.createUI(app);
     window.EE.app = app;
     if (EE.audio) EE.audio.bindControls(null, null); // gesture unlock and the M key
