@@ -125,12 +125,14 @@
     return Math.hypot(enemy.x - tower.x, enemy.y - tower.y) <= tower.range;
   }
 
+  // "first" and "last" go by sailing distance left, since raiders take a shorter route.
   function score(tower, e) {
+    var left = e.path ? e.path.length - e.dist : -e.dist;
     switch (tower.targetMode) {
-      case "last": return -e.dist;
-      case "strongest": return e.hp * 1000 + e.dist;
+      case "last": return left;
+      case "strongest": return e.hp * 1000 - left;
       case "closest": return -Math.hypot(e.x - tower.x, e.y - tower.y);
-      default: return e.dist;
+      default: return -left;
     }
   }
 

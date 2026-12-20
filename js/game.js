@@ -185,7 +185,7 @@
     state.waveTime = 0;
     state.schedule = wavesApi.buildSchedule(state.waves[state.waveIndex]);
     state.phase = "wave";
-    emit(state, "waveStart", { wave: state.waveIndex });
+    emit(state, "waveStart", { wave: state.waveIndex, boss: wavesApi.hasBoss(state.waves[state.waveIndex]) });
     return true;
   }
 
@@ -197,9 +197,11 @@
   function spawnDue(state) {
     while (state.schedule.length && state.schedule[0].time <= state.waveTime) {
       var s = state.schedule.shift();
-      var e = enemiesApi.createEnemy(s.type, state.nextId++, state.map.path);
+      var def = enemiesApi.ENEMY_TYPES[s.type];
+      var route = def && def.raider ? state.map.raiderPath : state.map.path;
+      var e = enemiesApi.createEnemy(s.type, state.nextId++, route, s.hpScale);
       state.enemies.push(e);
-      emit(state, "spawn", { enemyId: e.id, enemyType: e.type });
+      emit(state, "spawn", { enemyId: e.id, enemyType: e.type, boss: e.boss });
     }
   }
 
@@ -270,8 +272,8 @@
       if (e.leaked) {
         e.leaked = false;
         e.escaped = true;
-        state.lives = Math.max(0, state.lives - 1);
-        emit(state, "leak", { enemyId: e.id, enemyType: e.type });
+        state.lives = Math.max(0, state.lives - (e.lives || 1));
+        emit(state, "leak", { enemyId: e.id, enemyType: e.type, lives: e.lives || 1 });
       }
     });
 

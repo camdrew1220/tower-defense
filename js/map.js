@@ -152,6 +152,11 @@
       path: buildPath(def.waypoints),
       buildable: []
     };
+    // Raiders draw little water: they take a shortcut across open sea and
+    // shallows. A battle may fix the route with raiderWaypoints; otherwise
+    // the shortest water route from the channel's entry to its exit is used.
+    map.raiderWaypoints = def.raiderWaypoints || findShortcut(map, def.waypoints);
+    map.raiderPath = buildPath(map.raiderWaypoints);
     for (var r = 0; r < ROWS; r++) {
       map.buildable.push([]);
       for (var c = 0; c < COLS; c++) map.buildable[r].push(computeBuildable(map, c, r));
@@ -181,10 +186,72 @@
     return !!(map.buildable[r] && map.buildable[r][c]);
   }
 
+  // Off-map tiles count as open sea, so routes may start and end beyond the edge.
+  function waterAt(map, c, r) {
+    if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return true;
+    return isWater(map.tiles[r][c]);
+  }
+
+  // True if a ship of half-width `clear` tiles can sail straight from tile
+  // centre a to tile centre b over water only.
+  function clearLine(map, a, b, clear) {
+    var ax = a[0] + 0.5, ay = a[1] + 0.5, bx = b[0] + 0.5, by = b[1] + 0.5;
+    var len = Math.hypot(bx - ax, by - ay);
+    if (len === 0) return true;
+    var px = -(by - ay) / len * clear, py = (bx - ax) / len * clear;
+    var steps = Math.ceil(len / 0.1);
+    for (var i = 0; i <= steps; i++) {
+      var x = ax + (bx - ax) * i / steps, y = ay + (by - ay) * i / steps;
+      if (!waterAt(map, Math.floor(x), Math.floor(y)) ||
+          !waterAt(map, Math.floor(x + px), Math.floor(y + py)) ||
+          !waterAt(map, Math.floor(x - px), Math.floor(y - py))) return false;
+    }
+    return true;
+  }
+
+  // Shortest water route (8 directions, no cutting land corners) from the
+  // first waypoint to the last, then pulled tight into straight legs.
+  function findShortcut(map, waypoints) {
+    var start = waypoints[0], goal = waypoints[waypoints.length - 1];
+    var minC = -1, minR = -1, w = map.cols + 2, h = map.rows + 2;
+    var key = function (c, r) { return (r - minR) * w + (c - minC); };
+    var inBox = function (c, r) { return c >= minC && r >= minR && c < minC + w && r < minR + h; };
+    var dist = {}, prev = {}, open = [[start[0], start[1]]], done = {};
+    dist[key(start[0], start[1])] = 0;
+    var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+    while (open.length) {
+      var bi = 0;
+      for (var i = 1; i < open.length; i++) if (dist[key(open[i][0], open[i][1])] < dist[key(open[bi][0], open[bi][1])]) bi = i;
+      var cur = open.splice(bi, 1)[0], ck = key(cur[0], cur[1]);
+      if (done[ck]) continue;
+      done[ck] = true;
+      if (cur[0] === goal[0] && cur[1] === goal[1]) break;
+      for (var d = 0; d < dirs.length; d++) {
+        var nc = cur[0] + dirs[d][0], nr = cur[1] + dirs[d][1];
+        if (!inBox(nc, nr) || !waterAt(map, nc, nr)) continue;
+        if (dirs[d][0] && dirs[d][1] && (!waterAt(map, nc, cur[1]) || !waterAt(map, cur[0], nr))) continue;
+        var nk = key(nc, nr), nd = dist[ck] + (dirs[d][0] && dirs[d][1] ? Math.SQRT2 : 1);
+        if (dist[nk] === undefined || nd < dist[nk]) { dist[nk] = nd; prev[nk] = cur; open.push([nc, nr]); }
+      }
+    }
+    if (!done[key(goal[0], goal[1])]) return waypoints.slice();
+    var route = [[goal[0], goal[1]]];
+    while (route[0][0] !== start[0] || route[0][1] !== start[1]) route.unshift(prev[key(route[0][0], route[0][1])]);
+    // String-pull: from each kept point, jump to the furthest point in clear sight.
+    var out = [route[0]], at = 0;
+    while (at < route.length - 1) {
+      var next = at + 1;
+      for (var j = route.length - 1; j > at + 1; j--) if (clearLine(map, route[at], route[j], 0.3)) { next = j; break; }
+      out.push(route[next]);
+      at = next;
+    }
+    return out;
+  }
+
   var api = {
     COLS: COLS, ROWS: ROWS, TILE: TILE, BATTLES: BATTLES, BATTLE_ORDER: BATTLE_ORDER,
     createMap: createMap, tileAt: tileAt, isBuildable: isBuildable, besideChannel: besideChannel,
-    isWater: isWater, isLand: isLand, buildPath: buildPath, positionAt: positionAt, pathTiles: pathTiles
+    isWater: isWater, isLand: isLand, buildPath: buildPath, findShortcut: findShortcut, positionAt: positionAt, pathTiles: pathTiles
   };
   if (typeof window !== "undefined") (window.EE = window.EE || {}).map = api;
   if (typeof module !== "undefined") module.exports = api;
