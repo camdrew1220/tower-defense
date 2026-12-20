@@ -60,7 +60,7 @@
   function omit(o, keys) { var r = {}; Object.keys(o).forEach(function (k) { if (keys.indexOf(k) < 0) r[k] = o[k]; }); return r; }
   function metal(color) { return mat(color, { metalness: 0.6, roughness: 0.45 }); }
   function flame(color) {
-    return mat(color, { basic: true, basicOpts: { transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false } });
+    return mat(color, { basic: true, basicOpts: { transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false } });
   }
 
   var geos = {};
@@ -545,15 +545,18 @@
     } else {
       for (var p = 0; p < 5; p++) B.cyl(mat(COL.timberDark), 0.27, -0.2, -0.38 + p * 0.19, 0.025, 0.3, 6);
     }
-    // Slipways run down from the quay toward the water.
-    var slips = level === 3 ? [-0.18, 0.18] : [0];
+    // Slipways run from the quay edge down over the water's edge.
+    var slips = level === 3 ? [-0.19, 0.19] : [0];
+    var SLOPE = -0.5, sx0 = 0.3;
     slips.forEach(function (z) {
       for (var i = 0; i < 6; i++) {
-        var x = 0.02 + i * 0.09;
-        B.box(mat(COL.timberDark), x, 0.045 - i * 0.05, z, 0.07, 0.02, 0.2, 0, 0, -0.5);
+        var x = sx0 + i * 0.075;
+        B.box(mat(COL.timberDark), x, 0.03 - (x - sx0) * 0.55, z, 0.055, 0.02, 0.2, 0, 0, SLOPE);
       }
-      B.box(mat(COL.timber), 0.25, -0.06, z - 0.09, 0.56, 0.02, 0.02, 0, 0, -0.5);
-      B.box(mat(COL.timber), 0.25, -0.06, z + 0.09, 0.56, 0.02, 0.02, 0, 0, -0.5);
+      [-0.085, 0.085].forEach(function (o) {
+        B.box(mat(COL.timber), sx0 + 0.2, 0.05 - 0.2 * 0.55, z + o, 0.5, 0.025, 0.025, 0, 0, SLOPE);
+        B.cyl(mat(COL.timberDark), sx0 + 0.36, -0.4, z + o, 0.018, 0.3, 6);
+      });
     });
     // Shed for pitch and brushwood at the back, roof tarred black.
     B.box(mat(COL.timber), -0.33, 0.06 + 0.1, 0, 0.18, 0.2, 0.38);
@@ -589,10 +592,10 @@
     // The fireships being readied on the slips (shown as the dock reloads).
     root.userData.boats = slips.map(function (z) {
       var HB = new Builder();
-      fireshipHull(HB, 1, false);
+      fireshipHull(HB, 1.2, false);
       var boat = HB.build();
-      boat.position.set(0.24, -0.05, z);
-      boat.rotation.z = -0.5;
+      boat.position.set(0.5, -0.04, z);
+      boat.rotation.z = SLOPE;
       g.add(boat);
       return boat;
     });
@@ -743,7 +746,6 @@
         [-1, 1].forEach(function (s) {
           B.box(mat(COL.black), x, y, s * (half + 0.002), 0.035, 0.03, 0.006);
           B.box(metal(COL.iron), x, y, s * (half + 0.012), 0.012, 0.012, 0.03);
-          B.box(mat(COL.red), x, y + 0.026, s * (half + 0.01), 0.034, 0.004, 0.02, 0, s * 0.9);
         });
       }
     });
@@ -797,7 +799,7 @@
     });
     if (level >= 2) { // jib
       var jibGeo = new THREE.BufferGeometry();
-      jibGeo.setAttribute("position", new THREE.Float32BufferAttribute([len / 2 + 0.28, 0.34, 0, len / 2 - 0.02, deckY + 0.05, 0, masts[0].u * len / 2 + 0.02, deckY + masts[0].h * 0.6, 0], 3));
+      jibGeo.setAttribute("position", new THREE.Float32BufferAttribute([len / 2 + 0.28, 0.34, 0, len / 2 + 0.02, deckY + 0.06, 0, masts[0].u * len / 2 + 0.12, deckY + masts[0].h * 0.45, 0], 3));
       jibGeo.computeVertexNormals();
       var jib = new THREE.Mesh(jibGeo, sailMat);
       body.add(jib);
@@ -836,9 +838,9 @@
     // Flames: outer orange and inner yellow cones that flicker.
     var flames = [];
     [[-0.08, 0.12, 0.02, 0.07, 0.22], [0.03, 0.12, -0.01, 0.06, 0.3], [0.11, 0.1, 0.015, 0.05, 0.18]].forEach(function (f, i) {
-      var outer = new THREE.Mesh(coneGeo(6), flame(0xff7a1a));
+      var outer = new THREE.Mesh(coneGeo(6), flame(0xff5a0a));
       outer.position.set(f[0], f[1] + f[4] / 2, f[2]); outer.scale.set(f[3], f[4], f[3]);
-      var inner = new THREE.Mesh(coneGeo(6), flame(0xffd860));
+      var inner = new THREE.Mesh(coneGeo(6), flame(0xffb030));
       inner.position.set(f[0], f[1] + f[4] * 0.35, f[2]); inner.scale.set(f[3] * 0.5, f[4] * 0.6, f[3] * 0.5);
       outer.userData.base = f[4]; inner.userData.base = f[4] * 0.6;
       outer.userData.phase = i * 1.7; inner.userData.phase = i * 1.7 + 0.5;
@@ -966,7 +968,9 @@
         var r = Math.max(0, Math.min(1, ready * 1.25 - i * 0.1));
         b.visible = r > 0.05;
         b.scale.setScalar(0.4 + 0.6 * r);
-        b.position.x = 0.36 - 0.12 * r;
+        // Slides down the slip as it is readied.
+        b.position.x = 0.38 + 0.12 * r;
+        b.position.y = 0.03 - (b.position.x - 0.3) * 0.55 + 0.02;
       });
       return;
     }
