@@ -222,7 +222,190 @@
     g.fillStyle = "#c8282d"; g.fillRect(fx - 10, -4 + wave, 3, 7);
   }
 
-  var SHIP_DRAWERS = { gunboat: drawGunboat };
+  // ---- shared pieces for ship drawings (bow along +x, len in px) ----
+
+  function drawWake(g, len, beam, strength) {
+    g.strokeStyle = "rgba(255,255,255," + (0.35 * (strength || 1)) + ")"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(-len * 0.5, -beam * 0.3); g.lineTo(-len * 1.0, -beam * 0.9);
+    g.moveTo(-len * 0.5, beam * 0.3); g.lineTo(-len * 1.0, beam * 0.9); g.stroke();
+  }
+
+  // Hull outline: rounded bow, square transom. bluff > 0.25 gives a fuller bow.
+  function hullPath(g, len, beam, bluff) {
+    var b = bluff || 0.25;
+    g.beginPath();
+    g.moveTo(len * 0.5, 0);
+    g.quadraticCurveTo(len * b, -beam / 2, -len * 0.2, -beam / 2);
+    g.lineTo(-len * 0.5, -beam * 0.4);
+    g.lineTo(-len * 0.5, beam * 0.4);
+    g.lineTo(-len * 0.2, beam / 2);
+    g.quadraticCurveTo(len * b, beam / 2, len * 0.5, 0);
+    g.closePath();
+  }
+
+  function drawHull(g, len, beam, color, dark, deck, bluff) {
+    g.fillStyle = color; g.strokeStyle = dark; g.lineWidth = 1.5;
+    hullPath(g, len, beam, bluff); g.fill(); g.stroke();
+    g.fillStyle = deck;
+    g.save(); g.scale(0.82, 0.68); hullPath(g, len, beam, bluff); g.restore(); g.fill();
+  }
+
+  // A square sail on a yard across the ship at x; it bellies forward as it fills.
+  function squareSail(g, x, half, depth, time, seed) {
+    var fill = depth * (0.75 + Math.sin(time * 2.2 + seed) * 0.25);
+    g.fillStyle = COLORS.sail; g.strokeStyle = COLORS.sailShade; g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(x + 1, -half);
+    g.quadraticCurveTo(x + fill * 2 + 1, 0, x + 1, half);
+    g.lineTo(x - 2.5, half * 0.92);
+    g.quadraticCurveTo(x + fill * 2 - 3, 0, x - 2.5, -half * 0.92);
+    g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = "#5a3b1c"; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(x, -half - 1); g.lineTo(x, half + 1); g.stroke(); // yard
+    g.fillStyle = COLORS.hullDark; g.beginPath(); g.arc(x - 1, 0, 1.6, 0, Math.PI * 2); g.fill(); // mast
+  }
+
+  // A fore-and-aft sail: from the tack at x out along its boom (or lateen yard),
+  // swung `swing` radians off the stern, bellied out to leeward by the wind.
+  function foreAftSail(g, x, length, swing, time, seed, lateen) {
+    var tx = lateen ? x + length * 0.3 : x;
+    var ex = x - Math.cos(swing) * length, ey = Math.sin(swing) * length;
+    var bx = ex - tx, by = ey, bl = Math.hypot(bx, by);
+    var belly = length * (0.42 + Math.sin(time * 2 + seed) * 0.06);
+    var nx = -by / bl, ny = bx / bl;
+    if (ny * ey < 0) { nx = -nx; ny = -ny; } // belly to leeward, away from the hull's centreline side it swung to
+    g.fillStyle = COLORS.sail; g.strokeStyle = COLORS.sailShade; g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(tx, 0);
+    g.quadraticCurveTo((tx + ex) / 2 + nx * belly, ey / 2 + ny * belly, ex, ey);
+    g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = "#5a3b1c"; g.lineWidth = 1.4; // boom or lateen yard
+    g.beginPath(); g.moveTo(tx, 0); g.lineTo(ex, ey); g.stroke();
+    g.fillStyle = COLORS.hullDark; g.beginPath(); g.arc(x, 0, 1.6, 0, Math.PI * 2); g.fill();
+  }
+
+  // Rows of gun ports along both sides.
+  function gunPorts(g, len, beam, rows, color) {
+    g.fillStyle = color;
+    for (var r = 0; r < rows; r++) {
+      var inset = beam * (0.5 - 0.12 - r * 0.1);
+      for (var x = -len * 0.38; x < len * 0.3; x += 5) {
+        g.fillRect(x, -inset - 1, 2.4, 2); g.fillRect(x, inset - 1, 2.4, 2);
+      }
+    }
+  }
+
+  function sternFlag(g, len, time, seed, scale) {
+    var k = scale || 1, fx = -len * 0.5, wave = Math.sin(time * 6 + seed) * 1.5;
+    g.fillStyle = "#24408e"; g.fillRect(fx - 4 * k, -4 * k + wave * 0.3, 3 * k, 7 * k);
+    g.fillStyle = "#f4f4f4"; g.fillRect(fx - 7 * k, -4 * k + wave * 0.6, 3 * k, 7 * k);
+    g.fillStyle = "#c8282d"; g.fillRect(fx - 10 * k, -4 * k + wave, 3 * k, 7 * k);
+  }
+
+  // Cutter: slim and quick, one tall mast with a big boom sail and a long bowsprit.
+  function drawCutter(g, len, time, seed) {
+    var beam = len * 0.3;
+    drawWake(g, len * 1.2, beam, 1.4);
+    g.strokeStyle = "#5a3b1c"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(len * 0.45, 0); g.lineTo(len * 0.8, 0); g.stroke(); // bowsprit
+    drawHull(g, len, beam, "#2f5d50", "#1c3a32", "#8f6c45", 0.3);
+    g.strokeStyle = "#e7dcae"; g.lineWidth = 1; // pale strake
+    g.save(); g.scale(0.92, 0.9); hullPath(g, len, beam, 0.3); g.restore(); g.stroke();
+    // jib, a small triangle out to the bowsprit
+    g.fillStyle = COLORS.sail; g.strokeStyle = COLORS.sailShade;
+    var j = Math.sin(time * 2 + seed);
+    g.beginPath(); g.moveTo(len * 0.78, 0); g.lineTo(len * 0.12, beam * 0.15); g.lineTo(len * 0.12, beam * 0.75 + j); g.closePath(); g.fill(); g.stroke();
+    foreAftSail(g, len * 0.1, len * 0.7, 0.32 + j * 0.04, time, seed, false);
+    sternFlag(g, len, time, seed, 0.8);
+  }
+
+  // Ship of the line: long and heavy, two gun decks, three masts of square sail.
+  function drawLiner(g, len, time, seed) {
+    var beam = len * 0.3;
+    drawWake(g, len, beam, 0.8);
+    g.strokeStyle = "#5a3b1c"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(len * 0.45, 0); g.lineTo(len * 0.66, 0); g.stroke();
+    drawHull(g, len, beam, "#3a2a1c", "#1d140c", "#a77b4f", 0.32);
+    g.strokeStyle = "#b8862e"; g.lineWidth = 1.5; // ochre band
+    g.save(); g.scale(0.95, 0.9); hullPath(g, len, beam, 0.32); g.restore(); g.stroke();
+    gunPorts(g, len, beam, 1, "#1a1008");
+    g.fillStyle = "#8d6440"; g.fillRect(-len * 0.46, -beam * 0.3, len * 0.18, beam * 0.6); // quarterdeck
+    squareSail(g, len * 0.24, beam * 0.95, 5, time, seed);
+    squareSail(g, 0, beam * 1.05, 6, time, seed + 1);
+    squareSail(g, -len * 0.24, beam * 0.85, 4.5, time, seed + 2);
+    sternFlag(g, len, time, seed, 1.1);
+  }
+
+  // Longboat: a small open boat pulled by oars.
+  function drawLongboat(g, len, time, seed) {
+    var beam = len * 0.42;
+    g.strokeStyle = "rgba(255,255,255,0.3)"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(-len * 0.5, 0); g.lineTo(-len * 1.1, 0); g.stroke();
+    var stroke = Math.sin(time * 5 + seed); // oars sweep together
+    g.strokeStyle = "#cdb07a"; g.lineWidth = 1.2;
+    for (var i = -1; i <= 1; i++) {
+      var ox = i * len * 0.22, sweep = stroke * len * 0.18;
+      g.beginPath(); g.moveTo(ox, -beam * 0.4); g.lineTo(ox - sweep, -beam * 1.35);
+      g.moveTo(ox, beam * 0.4); g.lineTo(ox - sweep, beam * 1.35); g.stroke();
+    }
+    g.fillStyle = "#9a6a3c"; g.strokeStyle = "#4e3219"; g.lineWidth = 1.2;
+    g.beginPath(); g.ellipse(0, 0, len * 0.5, beam / 2, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = "#c9a06a";
+    g.beginPath(); g.ellipse(0, 0, len * 0.38, beam * 0.32, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#24408e"; // sailors' caps
+    for (i = -1; i <= 1; i++) { g.beginPath(); g.arc(i * len * 0.22, 0, 1.6, 0, Math.PI * 2); g.fill(); }
+  }
+
+  // Raider: a low black shallow-draft xebec with two raked lateen sails.
+  function drawRaider(g, len, time, seed) {
+    var beam = len * 0.28;
+    drawWake(g, len, beam, 1.2);
+    g.strokeStyle = "#2a1a10"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(len * 0.45, 0); g.lineTo(len * 0.72, 0); g.stroke();
+    drawHull(g, len, beam, "#1e1e22", "#000", "#7d6a52", 0.18);
+    g.strokeStyle = "#a8332b"; g.lineWidth = 1.2; // red rail
+    g.save(); g.scale(0.92, 0.88); hullPath(g, len, beam, 0.18); g.restore(); g.stroke();
+    var sw = Math.sin(time * 1.8 + seed) * 0.05;
+    foreAftSail(g, len * 0.26, len * 0.5, 0.55 + sw, time, seed, true);
+    foreAftSail(g, -len * 0.12, len * 0.45, 0.6 + sw, time, seed + 1, true);
+    // a black pennant
+    var w = Math.sin(time * 7 + seed) * 1.5;
+    g.fillStyle = "#111";
+    g.beginPath(); g.moveTo(-len * 0.5, -2); g.lineTo(-len * 0.5 - 9, w); g.lineTo(-len * 0.5, 2); g.closePath(); g.fill();
+  }
+
+  // Flagship: a huge three-decker with gilded trim, stacked sails and a great ensign.
+  function drawFlagship(g, len, time, seed) {
+    var beam = len * 0.3;
+    drawWake(g, len, beam, 0.9);
+    g.strokeStyle = "#5a3b1c"; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(len * 0.45, 0); g.lineTo(len * 0.68, 0); g.stroke();
+    drawHull(g, len, beam, "#4a1d1a", "#1e0a08", "#b08454", 0.34);
+    g.strokeStyle = "#e0b74a"; g.lineWidth = 2; // gilded band
+    g.save(); g.scale(0.96, 0.92); hullPath(g, len, beam, 0.34); g.restore(); g.stroke();
+    gunPorts(g, len, beam, 2, "#160806");
+    g.fillStyle = "#8d6440"; g.fillRect(-len * 0.47, -beam * 0.32, len * 0.22, beam * 0.64);
+    g.strokeStyle = "#e0b74a"; g.lineWidth = 1; g.strokeRect(-len * 0.47, -beam * 0.32, len * 0.22, beam * 0.64);
+    // stern lanterns
+    var glow = 0.6 + Math.sin(time * 3 + seed) * 0.3;
+    g.fillStyle = "rgba(255,210,110," + glow + ")";
+    [-beam * 0.25, 0, beam * 0.25].forEach(function (y) { g.beginPath(); g.arc(-len * 0.49, y, 2, 0, Math.PI * 2); g.fill(); });
+    // three masts, each with a course and a smaller topsail above it
+    [[len * 0.26, 1.0], [0, 1.15], [-len * 0.24, 0.9]].forEach(function (m, i) {
+      squareSail(g, m[0], beam * m[1], 7, time, seed + i);
+      squareSail(g, m[0] + 7, beam * m[1] * 0.72, 4.5, time, seed + i + 0.5);
+    });
+    // masthead pennant and great ensign
+    var w = Math.sin(time * 6 + seed);
+    g.fillStyle = "#c8282d";
+    g.beginPath(); g.moveTo(-1, -1); g.lineTo(-16, w * 3); g.lineTo(-1, 1.5); g.closePath(); g.fill();
+    sternFlag(g, len, time, seed, 1.7);
+  }
+
+  var SHIP_DRAWERS = {
+    gunboat: drawGunboat, cutter: drawCutter, liner: drawLiner,
+    longboat: drawLongboat, raider: drawRaider, flagship: drawFlagship
+  };
 
   function drawShip(g, type, x, y, angle, time, seed, extra) {
     var def = EE.enemies.ENEMY_TYPES[type];
@@ -237,8 +420,9 @@
   }
 
   function drawHealthBar(g, e) {
-    if (e.hp >= e.maxHp) return;
-    var w = 28, x = e.x * TS - w / 2, y = e.y * TS - 26;
+    if (e.hp >= e.maxHp && !e.boss) return;
+    var size = EE.enemies.ENEMY_TYPES[e.type].size;
+    var w = e.boss ? 64 : Math.max(16, Math.min(40, size * 34)), x = e.x * TS - w / 2, y = e.y * TS - 10 - size * TS * 0.42;
     g.fillStyle = "rgba(43,29,14,0.75)"; g.fillRect(x - 1, y - 1, w + 2, 6);
     g.fillStyle = "#b8322a"; g.fillRect(x, y, w, 4);
     g.fillStyle = "#e8c547"; g.fillRect(x, y, w * e.hp / e.maxHp, 4);
@@ -542,6 +726,9 @@
         case "build":
           rd.effects.push({ kind: "dust", x: e.x, y: e.y, age: 0, life: 0.5 });
           break;
+        case "waveStart":
+          if (e.boss) rd.texts.push({ text: "The enemy flagship is coming!", x: state.map.cols / 2, y: 1.6, age: 0, life: 3, big: true });
+          break;
         case "waveCleared":
           rd.texts.push({ text: "Wave cleared! +£" + e.bonus, x: state.map.cols / 2, y: 1.2, age: 0, life: 2, big: true });
           break;
@@ -676,7 +863,7 @@
     if (signal) drawSignalBanner(g, rd, state, time);
   }
 
-  var api = { TILE_SIZE: TS, COLORS: COLORS, createRenderer: createRenderer, handleEvents: handleEvents, draw: draw, drawShip: drawShip, drawTower: drawTower };
+  var api = { TILE_SIZE: TS, SHIP_DRAWERS: SHIP_DRAWERS, COLORS: COLORS, createRenderer: createRenderer, handleEvents: handleEvents, draw: draw, drawShip: drawShip, drawTower: drawTower };
   if (typeof window !== "undefined") (window.EE = window.EE || {}).render = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

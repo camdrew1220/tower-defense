@@ -241,6 +241,8 @@ button.signal.active .signal-flags i { animation: flutter 0.8s ease-in-out infin
 .wave-list { list-style: none; margin: 0; padding: 0; font-size: 14px; }
 .wave-list li { display: flex; align-items: center; gap: 6px; padding: 1px 0; }
 .wave-list .count { font-weight: bold; min-width: 26px; text-align: right; }
+.wave-list li { cursor: help; }
+.wave-list li.boss { color: var(--red); font-weight: bold; }
 #hint { font-size: 13px; color: var(--ink-soft); margin: 10px 0 0; font-style: italic; min-height: 2.6em; }
 #hint.warn { color: var(--red); font-style: normal; font-weight: bold; }
 

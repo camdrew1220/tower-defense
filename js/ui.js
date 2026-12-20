@@ -284,13 +284,15 @@
     if (!preview.length) { box.hidden = true; return; }
     box.hidden = false;
     var last = s.waveIndex + 2 === s.waves.length;
-    box.appendChild(el("div", "panel-label", (last ? "Final wave " : "Next: wave ") + (s.waveIndex + 2)));
+    box.appendChild(el("div", "panel-label", (last ? "Final wave " : "Next: wave ") + (s.waveIndex + 2) +
+      (preview.some(function (p) { return p.boss; }) ? ": the flagship!" : "")));
     var list = el("ul", "wave-list");
     preview.forEach(function (p) {
-      var li = el("li");
+      var li = el("li", p.boss ? "boss" : "");
+      li.title = p.name + ": " + p.note;
       li.appendChild(shipIcon(p.type));
       li.appendChild(el("span", "count", p.count + "×"));
-      li.appendChild(el("span", "", p.name));
+      li.appendChild(el("span", "", p.flotillas ? p.name + "s in " + p.flotillas + " flotilla" + (p.flotillas > 1 ? "s" : "") : p.name));
       list.appendChild(li);
     });
     box.appendChild(list);

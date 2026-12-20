@@ -50,6 +50,7 @@ Newest at the bottom. Each entry: what was decided and why.
 7. **England Expects signal:** 50% faster reload for 10 s; ready again 60 s after it is raised (the recharge counts from raising, not from when it ends). It can be raised between waves too, but the timer still runs. API: `useSignal`, `signalStatus` → `{ active, ready, charge, remaining }`. Events `signal` and `signalEnd`.
 8. **`towers.updateTower` returns an array of shots** (empty, one, or two for a broadside) instead of one shot or null.
 9. **Left ui.js to the interface thread.** Its panel calls `game.upgradeTower`, `towers.upgradeCost`, `game.setTargetMode`, `game.useSignal` and `game.signalStatus`, which this thread provides. Drawing for the new batteries, level chevrons, shot types, carronade bursts, broadside smoke and the signal flags is in render.js.
+
 ## Screens and interface (2026-12-20)
 
 1. **Three screens plus overlays.** `title`, `select` (sea chart) and `game` are sections swapped by `app.showScreen`; pause, victory and defeat are cards over the battle canvas so the battle stays visible behind them; settings is one modal reachable from the title and the pause menu. The loop only simulates on the game screen, and never while paused or in settings.
@@ -62,3 +63,14 @@ Newest at the bottom. Each entry: what was decided and why.
 8. **Shop and preview icons reuse the battle artwork** (`render.drawTower`, `render.drawShip` on small canvases), so new batteries and ships appear in the interface with no extra work.
 9. **Leaving the tab during a wave pauses the battle,** so a player who switches away doesn't come back to lost lives.
 10. **HMS Victory is passed to `createGame` as unlocked** when `save.isVictoryUnlocked()` is true; a locked shop item explains it unlocks after The Nile.
+
+## Phase 2: enemy ships and waves (2026-12-20)
+
+1. **Six ship types** (hp / speed in tiles per s / prize £ / lives lost if it slips past): Gunboat 50 / 1.2 / 8 / 1, Cutter 28 / 2.1 / 6 / 1, Ship of the line (`liner`) 260 / 0.7 / 24 / 2, Longboat 12 / 1.5 / 2 / 1, Raider 65 / 1.35 / 12 / 1, Flagship 1200 / 0.45 / 150 / 5. Big ships cost more than one life so letting the flagship through hurts, but one leak alone can't end a battle.
+2. **Raider shortcut is computed, not drawn by hand.** `map.findShortcut` finds the shortest 8-direction water route (sea or channel, never cutting a land corner) from the channel's entry to its exit, then pulls it tight into straight legs with a 0.3-tile clearance. Every map gets a raider route for free; a battle can still set `raiderWaypoints` to override. Each enemy now carries its own `path`; `map.raiderPath` sits beside `map.path`. If no water route exists the raider follows the channel.
+3. **Raiders carry `raider: true`** (on the ship and its type), which the batteries thread's `towers.canHit` already reads, so batteries without `hitsRaiders` never target them.
+4. **"First"/"last" now go by sailing distance left** (`path.length - dist`), not distance sailed, because raiders sail a shorter route. "Strongest" breaks ties the same way.
+5. **Longboat flotillas are a wave-group option**, not a separate ship: `bunch` boats 0.35 s apart, `gap` seconds between packs, each boat offset sideways (`lane`, deterministic by id) so a pack rows abreast instead of in single file.
+6. **Waves are hand-written per battle plus a health curve.** Each battle has 15 hand-mixed waves; health is multiplied by `base * (1 + growth * waveIndex)`: Nile 1.0/0.12, Copenhagen 1.15/0.14, Trafalgar 1.3/0.17. Every battle uses all six ships and ends with the flagship (with escorts) on wave 15. Copenhagen leans on raiders and sandbanks-style packs; Trafalgar on lines of liners. A headless greedy run on The Nile with only level-1 marines wins with about 15 lives, so the numbers will need tuning in phase 3 once all batteries and upgrades exist.
+7. **Next-wave preview** builds on the interface thread's panel: `waves.wavePreview` gives ship types in arrival order with flotilla counts, and `controls.wavePreview` adds names, a `boss` flag and a tooltip saying what each ship does. Longboats read as "12× Longboats in 2 flotillas"; the flagship's row and the heading are marked in red.
+8. **The flagship always shows its health bar** and its wave opens with "The enemy flagship is coming!". `waveStart` and `spawn` events carry `boss` for sound to use.
