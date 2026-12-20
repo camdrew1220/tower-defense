@@ -512,6 +512,10 @@
       free.push({ c: c, r: r, code: code, inMap: inMap });
     }
     var used = {};
+    // Keep the signal mast's tile clear (overlay3d stands the mast there).
+    var spot = signalSpot(map);
+    rd.signalSpot = spot;
+    if (spot) used[spot.c + "," + spot.r] = true;
     var tileTop = function (t) { return landHeight(map, t.c + 0.5, t.r + 0.5); };
     var seaSides = function (t) {
       var n = 0;
@@ -522,7 +526,7 @@
     // Lighthouse: a free tile in the map with open sea on several sides.
     var light = null, best = -1;
     free.forEach(function (t) {
-      if (!t.inMap) return;
+      if (!t.inMap || used[t.c + "," + t.r]) return;
       var s = seaSides(t);
       var chanNear = nearest(map, t.c + 0.5, t.r + 0.5, 2, function (x) { return x === "C"; }) < 1.2;
       var score = s * 2 + (t.code === "r" ? 3 : 0) + (chanNear ? -4 : 0) + hash(t.c, t.r);
@@ -590,6 +594,19 @@
       rd.groups.world.add(win);
       rd.windowMat = wm;
     }
+  }
+
+  // Where the England Expects mast stands: a land tile clear of the channel,
+  // as near the top-right corner as the map allows.
+  function signalSpot(map) {
+    var best = null, bestD = Infinity;
+    for (var r = 0; r < map.rows; r++) for (var c = 0; c < map.cols; c++) {
+      if (heightOfCode(EE.map.tileAt(map, c, r)) < 0.1) continue;
+      if (nearest(map, c + 0.5, r + 0.5, 1, function (t) { return t === "C"; }) < 0.75) continue;
+      var d = Math.pow(c - (map.cols - 1.5), 2) + Math.pow(r - 0.5, 2) * 1.6;
+      if (d < bestD) { bestD = d; best = { c: c, r: r }; }
+    }
+    return best;
   }
 
   function buildLighthouse(rd, x, y, z) {
