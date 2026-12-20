@@ -18,3 +18,14 @@ Newest at the bottom. Each entry: what was decided and why.
 12. **Minimal interface for now.** HUD (prize money, lives, wave), shop, battery panel with Sell, next-wave line, Start/Next wave, Pause, and a shared overlay for pause/victory/defeat with "Fight again". Keys: 1 picks Royal Marines, Space pauses, Esc or right-click cancels. Phase 2 replaces this with the full screens.
 13. **`node --test tests/` entry point.** On Node 22 a folder argument is resolved as a module, so `tests/index.js` loads every `*.test.js` beside it. Works on older and newer Node too.
 14. **Coastline drawing.** Land is drawn once to an offscreen canvas as merged shapes (shallows, foam, beach, then grass inset), so tiles read as one coast. Water and wavelets are animated each frame underneath it.
+
+## Phase 2: battles and progress (2026-12-20)
+
+1. **Copenhagen map:** a narrow channel with five tight turns that doglegs between Middle Ground sandbanks and the city shore along the south. Lots of sand beside the channel, so plenty of build sites but short stretches between turns.
+2. **Trafalgar map:** mostly open sea, a 56-tile serpentine route from the north edge to the south edge (Nile is 28, Copenhagen 38), with Cape Trafalgar on the west and east edges and small islets to build on. Longer route means more time under fire, so phase 3 balances its waves to be the hardest.
+3. **`BATTLE_ORDER` and `unlockedBy` live in map.js** beside the battle definitions, so a new battle is one entry. Copenhagen is unlocked by winning The Nile, Trafalgar by Copenhagen.
+4. **save.js API** (agreed with the screens thread): `isUnlocked(id)`, `getStars(id)`, `recordResult(id, livesLeft, won)` returning stars earned, `starsFor(livesLeft)`, plus `isVictoryUnlocked()` (HMS Victory after The Nile) and `totalStars()`. Stars: 3 = 20 lives left, 2 = 10+, 1 = won.
+5. **One localStorage key, `ee.progress`,** holding `{ battles: { id: { stars, bestLives, plays } } }`. Only the best stars and best lives are kept. Settings use `ee.settings` (screens thread). Storage is injected (`createStore(storage)`) so tests use a fake; every read and write is in try/catch and progress falls back to memory.
+6. **main.js saves the result itself** when it sees `victory` or `defeat`, once per battle, so progress is saved even before the end screens exist. `recordResult` keeps the best, so the interface calling it too is harmless.
+7. **`app.startBattle(id)`** refuses locked battles and builds a new renderer, because the coastline layer is drawn once per map.
+8. **Battles without waves borrow The Nile's** (`getWaves` fallback) so Copenhagen and Trafalgar are playable now; the waves thread replaces this with 15 waves per battle.
