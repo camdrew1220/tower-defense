@@ -1,0 +1,23 @@
+# England Expects
+
+Browser tower defense game (Nelson, age of sail). Full design lives in the project instructions; decisions and their reasons are in DECISIONS.md. Add an entry there for every meaningful choice.
+
+## Run and test
+- Play: open `index.html` directly (file://). No server, no build step.
+- Test: `node --test tests/` (tests/index.js loads every `tests/*.test.js`; add new tests as `*.test.js`).
+- Browser check: Playwright is preinstalled in the cloud sandbox; load `file://.../index.html`, watch for console errors and page errors.
+
+## Layout
+- `index.html` loads classic scripts in dependency order: map, enemies, towers, waves, game, render, ui, main. New files must be added there in the right place.
+- Logic (no DOM, runs in Node): `js/map.js`, `js/enemies.js`, `js/towers.js`, `js/waves.js`, `js/game.js`.
+- Browser only: `js/render.js` (canvas drawing and effects), `js/ui.js` (DOM, input), `js/main.js` (boot and loop).
+- `css/style.css`: parchment-and-brass styling.
+
+## Conventions
+- Each file is an IIFE that exposes one api object as `window.EE.<name>` in the browser and `module.exports` in Node. Logic files get dependencies with `typeof module !== "undefined" ? require("./x.js") : window.EE.x`.
+- Game units are tiles, not pixels (1 = one tile; tile centre = col + 0.5). render.js multiplies by `TILE_SIZE` (48 px). The map is 20×12.
+- Logic never draws or plays sound. `game.update()` pushes events (`fire`, `hit`, `miss`, `sunk`, `leak`, `build`, `sell`, `spawn`, `waveStart`, `waveCleared`, `victory`, `defeat`) into `state.events`; main.js hands them to render (and later audio), then clears them.
+- Game phases: `build` (between waves), `wave`, `won`, `lost`.
+- Fixed logic step of 1/60 s in main.js; speed-up runs more steps, pause runs none.
+- No frameworks, ES modules, fetch of local files, or external assets. Wrap localStorage in try/catch.
+- To add a ship or battery: add its stats to `ENEMY_TYPES` / `TOWER_TYPES`, and a draw function to `SHIP_DRAWERS` / `TOWER_DRAWERS` in render.js.
