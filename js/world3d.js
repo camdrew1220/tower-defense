@@ -335,7 +335,8 @@
       if (nh >= own) continue;
       h = Math.min(h, nh + k * rectDist(x, z, c + dc, r + dr));
     }
-    if (code === "r") h += smooth(x * 2.3, z * 2.3) * 0.16 * Math.min(1, (h - FLOOR) / 0.6);
+    // Crags: two scales of roughness so a lone rock reads as a rugged outcrop, not a cone.
+    if (code === "r") h += (smooth(x * 2.3, z * 2.3) * 0.2 + (smooth(x * 6.1 + 9, z * 6.1) - 0.5) * 0.14) * Math.min(1, (h - FLOOR) / 0.6);
     // Gentle hills far inland (never on a tile anyone could build on).
     if (code === "g" && h >= own - 1e-6) {
       var far = nearest(map, x, z, 2, function (t) { return !EE.map.isLand(t); });
@@ -346,7 +347,7 @@
 
   var LAND_COL = {
     sand: new THREE.Color(0xe6d09a), wet: new THREE.Color(0xb89e6c), grass: new THREE.Color(0x6f9a4a), grass2: new THREE.Color(0x87a856),
-    rock: new THREE.Color(0x8c867a), cliff: new THREE.Color(0x7a6a58), bed: new THREE.Color(0xc8b080)
+    rock: new THREE.Color(0x8c867a), cliff: new THREE.Color(0x7a6a58), crag: new THREE.Color(0x6b6760), bed: new THREE.Color(0xc8b080)
   };
   var LAND_TINT = { nile: 0xf0e0c0, copenhagen: 0xd8e2d8, trafalgar: 0xf4ecd8 };
 
@@ -384,7 +385,7 @@
       else if (code === "g") c.copy(LAND_COL.grass).lerp(LAND_COL.grass2, n);
       else if (code === "r") c.copy(LAND_COL.rock).offsetHSL(0, 0, (n - 0.5) * 0.12);
       else c.copy(LAND_COL.sand).offsetHSL(0, 0, (n - 0.5) * 0.05);
-      if (steep > 1.4 && hh > 0.03) c.lerp(code === "s" ? LAND_COL.wet : LAND_COL.cliff, Math.min(1, (steep - 1.4) / 1.2));
+      if (steep > 1.4 && hh > 0.03) c.lerp(code === "s" ? LAND_COL.wet : code === "r" ? LAND_COL.crag : LAND_COL.cliff, Math.min(1, (steep - 1.4) / 1.2));
       c.offsetHSL(0, 0, (hash(i * 3, j * 7) - 0.5) * 0.03);
       c.multiply(tint);
       col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;

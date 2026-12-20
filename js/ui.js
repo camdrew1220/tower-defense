@@ -93,12 +93,13 @@
     if (place === "center") { x = r.left + r.width / 2 - w / 2; y = r.top + 18; }
     if (side === "below") { x = r.left + r.width / 2 - w / 2; y = r.bottom + gap; }
     x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
-    y = Math.max(8, y);
+    // Keep the whole tip on screen (the Upgrade button can sit near the bottom).
+    y = Math.max(8, Math.min(window.innerHeight - h - 8, y));
     el.style.left = Math.round(x + window.scrollX) + "px";
     el.style.top = Math.round(y + window.scrollY) + "px";
     el.dataset.side = side;
     var a = tipUI.arrow.style;
-    if (side === "left") { a.left = ""; a.top = "26px"; }
+    if (side === "left") { a.left = ""; a.top = Math.round(Math.max(12, Math.min(h - 24, r.top + Math.min(r.height, 60) / 2 - y))) + "px"; }
     else if (side === "below") { a.top = ""; a.left = Math.round(Math.max(12, Math.min(w - 24, r.left + r.width / 2 - x - 8))) + "px"; }
   }
 

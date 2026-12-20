@@ -298,6 +298,7 @@
   function show(app, name) {
     app.screen = name;
     ["title", "select", "game"].forEach(function (n) { $("screen-" + n).hidden = n !== name; });
+    if ($("app")) $("app").classList.toggle("in-battle", name === "game");
     if (name === "select") { drawChart($("chart-canvas")); renderMarkers(); }
     var tip = $("tutorial-tip");
     if (tip && name !== "game") tip.hidden = true;
