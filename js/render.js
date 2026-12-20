@@ -282,10 +282,210 @@
     g.restore();
   }
 
-  var TOWER_DRAWERS = { marines: drawMarines };
+  // Round earthwork with a shadow, shared by the cannon batteries.
+  function drawEarthwork(g, radius, fill, rim) {
+    g.fillStyle = "rgba(0,0,0,0.2)"; g.beginPath(); g.arc(2, 3, radius, 0, Math.PI * 2); g.fill();
+    g.fillStyle = rim; g.beginPath(); g.arc(0, 0, radius, 0, Math.PI * 2); g.fill();
+    g.fillStyle = fill; g.beginPath(); g.arc(0, 0, radius - 5, 0, Math.PI * 2); g.fill();
+  }
+
+  // A cannon barrel seen from above, pointing along +x from the origin.
+  function drawBarrel(g, len, back, front, color) {
+    g.fillStyle = color || "#2a2a2a";
+    g.beginPath();
+    g.moveTo(-len * 0.25, -back); g.lineTo(len, -front); g.lineTo(len, front); g.lineTo(-len * 0.25, back);
+    g.closePath(); g.fill();
+    g.fillStyle = "#111"; g.fillRect(len - 2, -front - 0.8, 2.5, front * 2 + 1.6);
+  }
+
+  function drawCarronade(g, tower, time, ghost) {
+    g.save(); g.translate(tower.x * TS, tower.y * TS);
+    if (ghost) g.globalAlpha = 0.6;
+    drawEarthwork(g, 19, "#a98b5c", "#7d6544");
+    // gabions (wicker baskets) around the rim
+    g.fillStyle = "#6e5532";
+    for (var i = 0; i < 8; i++) {
+      var a = i / 8 * Math.PI * 2 + 0.2;
+      g.beginPath(); g.arc(Math.cos(a) * 15.5, Math.sin(a) * 15.5, 3.2, 0, Math.PI * 2); g.fill();
+    }
+    g.rotate(tower.angle);
+    // sliding carriage and a short, fat carronade
+    g.fillStyle = "#5a3c1e"; g.fillRect(-8, -6, 14, 12);
+    drawBarrel(g, 12, 6, 5, "#262626");
+    g.fillStyle = "#3c3c3c"; g.beginPath(); g.arc(-3, 0, 6.5, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  function drawChainshot(g, tower, time, ghost) {
+    g.save(); g.translate(tower.x * TS, tower.y * TS);
+    if (ghost) g.globalAlpha = 0.6;
+    // timber platform
+    g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(-15, -14, 32, 32);
+    g.fillStyle = "#8a6038"; g.fillRect(-17, -17, 34, 34);
+    g.strokeStyle = "#5f3f20"; g.lineWidth = 1;
+    for (var i = -12; i <= 12; i += 6) { g.beginPath(); g.moveTo(-17, i); g.lineTo(17, i); g.stroke(); }
+    g.strokeRect(-17, -17, 34, 34);
+    g.rotate(tower.angle);
+    // twin guns joined by a loop of chain
+    drawBarrel(g, 14, 3.2, 2.6, "#33302c");
+    g.save(); g.translate(0, -7); drawBarrel(g, 12, 3, 2.4, "#33302c"); g.restore();
+    g.save(); g.translate(0, 7); drawBarrel(g, 12, 3, 2.4, "#33302c"); g.restore();
+    g.strokeStyle = "#9a9a9a"; g.lineWidth = 1.2; g.setLineDash([2, 1.5]);
+    g.beginPath(); g.arc(-6, 0, 7, Math.PI * 0.5, Math.PI * 1.5); g.stroke();
+    g.setLineDash([]);
+    g.restore();
+  }
+
+  function drawLonggun(g, tower, time, ghost) {
+    g.save(); g.translate(tower.x * TS, tower.y * TS);
+    if (ghost) g.globalAlpha = 0.6;
+    // stone bastion (an octagon)
+    g.fillStyle = "rgba(0,0,0,0.22)";
+    octagon(g, 2, 3, 20); g.fill();
+    g.fillStyle = "#9b958a"; octagon(g, 0, 0, 20); g.fill();
+    g.strokeStyle = "#6f6a60"; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = "#bcb6a8"; octagon(g, 0, 0, 14); g.fill();
+    g.rotate(tower.angle);
+    g.fillStyle = "#5a3c1e"; g.fillRect(-7, -5, 12, 10);
+    drawBarrel(g, 24, 4, 2.4, "#1f2326");
+    g.restore();
+  }
+
+  function octagon(g, x, y, r) {
+    g.beginPath();
+    for (var i = 0; i < 8; i++) {
+      var a = (i + 0.5) / 8 * Math.PI * 2;
+      g[i ? "lineTo" : "moveTo"](x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    g.closePath();
+  }
+
+  // HMS Victory at anchor: a big three-decker lying along the channel, with
+  // the black-and-ochre "Nelson chequer" and gun ports down both sides.
+  function drawVictory(g, tower, time, ghost) {
+    var len = TS * 1.9, beam = TS * 0.55;
+    g.save(); g.translate(tower.x * TS, tower.y * TS);
+    if (ghost) g.globalAlpha = 0.6;
+    g.rotate(tower.heading + Math.sin(time * 1.1 + tower.id) * 0.015);
+    // anchor cable
+    g.strokeStyle = "rgba(60,40,20,0.7)"; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(len * 0.5, 0); g.lineTo(len * 0.5 + 10, 4); g.stroke();
+    g.fillStyle = "rgba(0,0,0,0.2)"; hullPath(g, len, beam, 2, 3); g.fill();
+    g.fillStyle = "#1c1a17"; hullPath(g, len, beam, 0, 0); g.fill();
+    // ochre bands with black gun ports
+    g.fillStyle = "#d9a83a";
+    g.fillRect(-len * 0.4, -beam * 0.47, len * 0.75, 3); g.fillRect(-len * 0.4, beam * 0.47 - 3, len * 0.75, 3);
+    g.fillStyle = "#1c1a17";
+    for (var i = 0; i < 9; i++) {
+      var px = -len * 0.36 + i * len * 0.08;
+      g.fillRect(px, -beam * 0.47 + 0.5, 2.5, 2); g.fillRect(px, beam * 0.47 - 2.5, 2.5, 2);
+    }
+    // deck
+    g.fillStyle = "#b48a58"; hullPath(g, len * 0.86, beam * 0.72, 0, 0); g.fill();
+    // three masts with full square sails, gently filling
+    var fill = 2 + Math.sin(time * 1.8 + tower.id) * 1;
+    [len * 0.22, -len * 0.02, -len * 0.25].forEach(function (mx, k) {
+      var h = beam * (k === 1 ? 1.05 : 0.9);
+      g.fillStyle = COLORS.sail; g.strokeStyle = COLORS.sailShade; g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(mx + 2, -h); g.quadraticCurveTo(mx + 3 + fill * 2.5, 0, mx + 2, h);
+      g.lineTo(mx - 4, h); g.quadraticCurveTo(mx - 3 + fill * 2.5, 0, mx - 4, -h);
+      g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = COLORS.hullDark; g.beginPath(); g.arc(mx - 1, 0, 2, 0, Math.PI * 2); g.fill();
+    });
+    // white ensign at the stern
+    var fx = -len * 0.5, wv = Math.sin(time * 5 + tower.id) * 1.4;
+    g.fillStyle = "#f4f4f4"; g.fillRect(fx - 11, -5 + wv * 0.5, 10, 8);
+    g.fillStyle = "#c0262d"; g.fillRect(fx - 11, -1.5 + wv * 0.5, 10, 1.6); g.fillRect(fx - 6.8, -5 + wv * 0.5, 1.6, 8);
+    g.fillStyle = "#1f3a7a"; g.fillRect(fx - 11, -5 + wv * 0.5, 3.5, 3);
+    g.restore();
+  }
+
+  function hullPath(g, len, beam, ox, oy) {
+    g.beginPath();
+    g.moveTo(ox + len * 0.5, oy);
+    g.quadraticCurveTo(ox + len * 0.3, oy - beam / 2, ox - len * 0.1, oy - beam / 2);
+    g.lineTo(ox - len * 0.46, oy - beam * 0.44);
+    g.lineTo(ox - len * 0.46, oy + beam * 0.44);
+    g.lineTo(ox - len * 0.1, oy + beam / 2);
+    g.quadraticCurveTo(ox + len * 0.3, oy + beam / 2, ox + len * 0.5, oy);
+    g.closePath();
+  }
+
+  var TOWER_DRAWERS = {
+    marines: drawMarines, carronade: drawCarronade, chainshot: drawChainshot,
+    longgun: drawLonggun, victory: drawVictory
+  };
 
   function drawTower(g, tower, time, ghost) {
     (TOWER_DRAWERS[tower.type] || drawMarines)(g, tower, time, ghost);
+    if (!ghost && tower.level > 1) drawLevel(g, tower);
+  }
+
+  // Brass chevrons under the battery, one per upgrade.
+  function drawLevel(g, tower) {
+    var x = tower.x * TS, y = tower.y * TS + 18;
+    for (var i = 0; i < tower.level - 1; i++) {
+      var cx = x + (i - (tower.level - 2) / 2) * 9;
+      g.fillStyle = "#e8c547"; g.strokeStyle = "#5a4214"; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(cx - 4, y); g.lineTo(cx, y + 4); g.lineTo(cx + 4, y); g.lineTo(cx + 4, y - 2.5); g.lineTo(cx, y + 1.5); g.lineTo(cx - 4, y - 2.5);
+      g.closePath(); g.fill(); g.stroke();
+    }
+  }
+
+  // Signal flags strung from a battery while England Expects flies.
+  var SIGNAL_COLORS = [["#c0262d", "#f2f2f2"], ["#1f3a7a", "#f2d23c"], ["#f2d23c", "#c0262d"], ["#f2f2f2", "#1f3a7a"]];
+  function drawSignalFlags(g, tower, time) {
+    var x = tower.x * TS + 12, y = tower.y * TS - 14;
+    g.strokeStyle = "#3b2a17"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x, y + 10); g.lineTo(x, y - 14); g.stroke();
+    for (var i = 0; i < 3; i++) {
+      var c = SIGNAL_COLORS[(i + tower.id) % SIGNAL_COLORS.length];
+      var fy = y - 13 + i * 7, fl = Math.sin(time * 7 + i + tower.id) * 1.2;
+      g.fillStyle = c[0]; g.fillRect(x + 1, fy + fl * 0.3, 8, 6);
+      g.fillStyle = c[1]; g.fillRect(x + 1, fy + 2 + fl * 0.3, 8, 2);
+    }
+  }
+
+  function drawSignalBanner(g, rd, state, time) {
+    var left = state.signal.active;
+    var x0 = rd.width / 2 - 150, y0 = 10;
+    g.save();
+    g.strokeStyle = "rgba(43,29,14,0.7)"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + 150, y0 + 10, x0 + 300, y0); g.stroke();
+    for (var i = 0; i < 12; i++) {
+      var t = (i + 0.5) / 12, fx = x0 + t * 300, fy = y0 + Math.sin(t * Math.PI) * 5;
+      var c = SIGNAL_COLORS[i % SIGNAL_COLORS.length], fl = Math.sin(time * 6 + i) * 1.5;
+      g.fillStyle = c[0]; g.fillRect(fx - 7, fy + 1 + fl * 0.2, 14, 11);
+      g.fillStyle = c[1]; g.fillRect(fx - 7, fy + 5 + fl * 0.2, 14, 3);
+    }
+    g.font = "bold 15px Georgia, 'Times New Roman', serif"; g.textAlign = "center";
+    g.lineWidth = 3; g.strokeStyle = "rgba(43,29,14,0.85)"; g.fillStyle = "#f3d77a";
+    var label = "England expects that every man will do his duty  (" + Math.ceil(left) + "s)";
+    g.strokeText(label, rd.width / 2, y0 + 32); g.fillText(label, rd.width / 2, y0 + 32);
+    g.restore();
+  }
+
+  function drawProjectile(g, p) {
+    var x = p.x * TS, y = p.y * TS;
+    switch (p.towerType) {
+      case "chainshot":
+        var a = Math.atan2(p.ty - p.y, p.tx - p.x) + Math.PI / 2, spin = (p.x + p.y) * 6;
+        var dx = Math.cos(a + spin) * 4, dy = Math.sin(a + spin) * 4;
+        g.strokeStyle = "#555"; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); g.stroke();
+        g.fillStyle = "#1b1b1b";
+        g.beginPath(); g.arc(x - dx, y - dy, 1.8, 0, Math.PI * 2); g.arc(x + dx, y + dy, 1.8, 0, Math.PI * 2); g.fill();
+        break;
+      case "carronade": case "victory":
+        g.fillStyle = "#1b1b1b"; g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill();
+        break;
+      case "longgun":
+        g.fillStyle = "#1b1b1b"; g.beginPath(); g.arc(x, y, 2.6, 0, Math.PI * 2); g.fill();
+        break;
+      default:
+        g.fillStyle = "#1b1b1b"; g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
+    }
   }
 
   function drawRange(g, x, y, range, ok) {
@@ -303,7 +503,18 @@
     events.forEach(function (e) {
       switch (e.type) {
         case "fire":
-          var mx = e.x + Math.cos(e.angle) * 0.35, my = e.y + Math.sin(e.angle) * 0.35;
+          if (e.side) {
+            // A broadside: a row of smoke puffs along the side of the hull.
+            var nx = -Math.sin(e.heading) * e.side, ny = Math.cos(e.heading) * e.side;
+            for (var k = -3; k <= 3; k++) {
+              var bx = e.x + Math.cos(e.heading) * k * 0.22 + nx * 0.35, by = e.y + Math.sin(e.heading) * k * 0.22 + ny * 0.35;
+              rd.effects.push({ kind: "smoke", x: bx, y: by, age: -Math.abs(k) * 0.03, life: 0.9, size: 5, dx: nx * 0.4, dy: ny * 0.4 });
+              rd.effects.push({ kind: "flash", x: bx, y: by, age: 0, life: 0.1 });
+            }
+            break;
+          }
+          var reach = e.towerType === "longgun" ? 0.6 : 0.35;
+          var mx = e.x + Math.cos(e.angle) * reach, my = e.y + Math.sin(e.angle) * reach;
           rd.effects.push({ kind: "smoke", x: mx, y: my, age: 0, life: 0.7, size: 5, dx: Math.cos(e.angle) * 0.3, dy: Math.sin(e.angle) * 0.3 });
           rd.effects.push({ kind: "flash", x: mx, y: my, age: 0, life: 0.08 });
           break;
@@ -321,6 +532,13 @@
         case "leak":
           delete rd.shipAngles[e.enemyId];
           break;
+        case "burst":
+          rd.effects.push({ kind: "burst", x: e.x, y: e.y, r: e.radius, age: 0, life: 0.45 });
+          break;
+        case "upgrade":
+          rd.effects.push({ kind: "dust", x: e.x, y: e.y, age: 0, life: 0.5 });
+          rd.texts.push({ text: "Level " + e.level, x: e.x, y: e.y - 0.5, age: 0, life: 1.2 });
+          break;
         case "build":
           rd.effects.push({ kind: "dust", x: e.x, y: e.y, age: 0, life: 0.5 });
           break;
@@ -334,6 +552,7 @@
   function drawEffects(g, rd, dt, time) {
     rd.effects = rd.effects.filter(function (f) { f.age += dt; return f.age < f.life; });
     rd.effects.forEach(function (f) {
+      if (f.age < 0) return;
       var t = f.age / f.life, x = f.x * TS, y = f.y * TS;
       switch (f.kind) {
         case "smoke":
@@ -359,6 +578,12 @@
             var a = f.seed + k * 1.3;
             g.fillRect(x + Math.cos(a) * t * 10, y + Math.sin(a) * t * 10, 2, 2);
           }
+          break;
+        case "burst":
+          g.fillStyle = "rgba(255,200,110," + (0.35 * (1 - t)) + ")";
+          g.beginPath(); g.arc(x, y, f.r * TS * (0.4 + t * 0.6), 0, Math.PI * 2); g.fill();
+          g.strokeStyle = "rgba(255,255,255," + (0.7 * (1 - t)) + ")"; g.lineWidth = 2;
+          g.beginPath(); g.arc(x, y, f.r * TS * (0.5 + t * 0.5), 0, Math.PI * 2); g.stroke();
           break;
         case "dust":
           g.strokeStyle = "rgba(220,200,150," + (1 - t) + ")"; g.lineWidth = 3;
@@ -409,7 +634,7 @@
     // Show where a battery may go while one is picked in the shop.
     if (view.buildType) {
       for (var r = 0; r < state.map.rows; r++) for (var c = 0; c < state.map.cols; c++) {
-        if (EE.map.isBuildable(state.map, c, r) && !EE.game.towerAt(state, c, r)) {
+        if (EE.game.canPlaceOn(state, view.buildType, c, r) && !EE.game.towerAt(state, c, r)) {
           g.strokeStyle = "rgba(255,248,220,0.5)"; g.lineWidth = 1; g.setLineDash([3, 3]);
           g.strokeRect(c * TS + 3.5, r * TS + 3.5, TS - 7, TS - 7);
           g.setLineDash([]);
@@ -422,12 +647,11 @@
       drawShip(g, e.type, e.x * TS, e.y * TS, smoothAngle(rd, e, dt), time, e.id);
     });
     state.towers.forEach(function (t) { drawTower(g, t, time, false); });
+    var signal = state.signal && state.signal.active > 0;
+    if (signal) state.towers.forEach(function (t) { drawSignalFlags(g, t, time); });
 
-    // musket balls and round shot
-    g.fillStyle = "#1b1b1b";
-    state.projectiles.forEach(function (p) {
-      g.beginPath(); g.arc(p.x * TS, p.y * TS, 2, 0, Math.PI * 2); g.fill();
-    });
+    // musket balls, round shot and chain shot
+    state.projectiles.forEach(function (p) { drawProjectile(g, p); });
 
     drawEffects(g, rd, dt, time);
     state.enemies.forEach(function (e) { drawHealthBar(g, e); });
@@ -440,12 +664,16 @@
       var ok = EE.game.canBuild(state, view.buildType, h.c, h.r).ok;
       var def = EE.towers.TOWER_TYPES[view.buildType];
       drawRange(g, h.c + 0.5, h.r + 0.5, def.range, ok);
-      if (ok) drawTower(g, { type: view.buildType, x: h.c + 0.5, y: h.r + 0.5, angle: -Math.PI / 2, id: 0 }, time, true);
+      if (ok) {
+        var heading = EE.game.channelHeading(state.map.path, h.c + 0.5, h.r + 0.5);
+        drawTower(g, { type: view.buildType, x: h.c + 0.5, y: h.r + 0.5, angle: -Math.PI / 2, heading: heading, id: 0, level: 1 }, time, true);
+      }
       g.strokeStyle = ok ? "#fff4c8" : "#e04040"; g.lineWidth = 2;
       g.strokeRect(h.c * TS + 1, h.r * TS + 1, TS - 2, TS - 2);
     }
 
     drawTexts(g, rd, dt);
+    if (signal) drawSignalBanner(g, rd, state, time);
   }
 
   var api = { TILE_SIZE: TS, COLORS: COLORS, createRenderer: createRenderer, handleEvents: handleEvents, draw: draw, drawShip: drawShip, drawTower: drawTower };
