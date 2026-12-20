@@ -157,8 +157,10 @@ test("fire spreads from a rammed ship to ships close by", () => {
 test("enemy guns can sink a fireship before it arrives", () => {
   const s = game();
   G.buildTower(s, "fireship", 6, 4);
-  // A flagship's guns (45 a second) sink a level 1 fireship (30 hp) as it closes.
+  // A flagship's guns (45 a second) sink a battered fireship as it closes.
   const flag = enemyAt(s, "flagship", 5, { speed: 0 });
+  run(s, STEP);
+  s.fireships[0].hp = 15;
   let lost = null, rams = 0;
   run(s, 3, (ev) => ev.forEach((e) => {
     if (e.type === "fireshipLost") lost = lost || e;
