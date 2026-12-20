@@ -310,7 +310,7 @@
     SIGNAL_DURATION: SIGNAL_DURATION, SIGNAL_RECHARGE: SIGNAL_RECHARGE, SIGNAL_BOOST: SIGNAL_BOOST,
     createGame: createGame, canBuild: canBuild, buildTower: buildTower, sellTower: sellTower,
     isUnlocked: isUnlocked, canPlaceOn: canPlaceOn, canUpgrade: canUpgrade, upgradeTower: upgradeTower,
-    setTargetMode: setTargetMode, useSignal: useSignal, signalStatus: signalStatus, findTower: findTower,
+    channelHeading: channelHeading, setTargetMode: setTargetMode, useSignal: useSignal, signalStatus: signalStatus, findTower: findTower,
     towerAt: towerAt, startNextWave: startNextWave, hasNextWave: hasNextWave, update: update
   };
   if (typeof window !== "undefined") (window.EE = window.EE || {}).game = api;
