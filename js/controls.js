@@ -27,12 +27,13 @@
   // ---------- keyboard ----------
 
   // Returns { action, type? } or null. Space pause, 1-5 pick, S signal,
-  // F speed, Esc cancel, Enter start the next wave.
+  // F speed, R reset the camera, Esc cancel, Enter start the next wave.
   function keyAction(key) {
     if (key === " " || key === "Spacebar") return { action: "pause" };
     if (key === "Escape" || key === "Esc") return { action: "cancel" };
     if (key === "s" || key === "S") return { action: "signal" };
     if (key === "f" || key === "F") return { action: "speed" };
+    if (key === "r" || key === "R") return { action: "camera" };
     if (key === "Enter") return { action: "wave" };
     var types = towersApi.TOWER_TYPES;
     var ids = Object.keys(types);

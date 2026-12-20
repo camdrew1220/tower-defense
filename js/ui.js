@@ -17,7 +17,7 @@
         battle: $("hud-battle"), money: $("hud-money"), lives: $("hud-lives"), wave: $("hud-wave"),
         start: $("btn-start-wave"), pause: $("btn-pause"), speed: $("btn-speed"), signal: $("btn-signal"),
         shop: $("shop"), panel: $("battery-panel"), nextWave: $("next-wave"),
-        hint: $("hint"), canvas: $("game")
+        hint: $("hint"), canvases: [$("game"), $("game3d")], camera: $("btn-camera")
       },
       lastHud: "", lastPanel: "", lastPreview: "", hintText: "", hintUntil: 0
     };
@@ -110,23 +110,28 @@
     return "Click a battery to see its range, upgrade it or change its aim.";
   }
 
+  // The tile under the pointer, from whichever renderer (2D or 3D) is running.
   function tileFromEvent(ui, ev) {
-    var rect = ui.els.canvas.getBoundingClientRect();
-    var map = ui.app.state.map;
-    var x = (ev.clientX - rect.left) / rect.width * map.cols;
-    var y = (ev.clientY - rect.top) / rect.height * map.rows;
-    var c = Math.floor(x), r = Math.floor(y);
-    if (c < 0 || r < 0 || c >= map.cols || r >= map.rows) return null;
-    return { c: c, r: r };
+    if (!ui.app.renderer) return null;
+    return EE.render.pickTile(ui.app.renderer, ev.clientX, ev.clientY);
   }
 
   function inBattle(ui) { return ui.app.screen === "game" && !ui.app.settingsOpen; }
 
   function bindInput(ui) {
-    var cv = ui.els.canvas;
+    ui.els.canvases.forEach(function (cv) { if (cv) bindCanvas(ui, cv); });
+    if (ui.els.camera) ui.els.camera.addEventListener("click", function () { if (ui.app.renderer) EE.render.resetCamera(ui.app.renderer); });
+    bindButtons(ui);
+  }
+
+  function bindCanvas(ui, cv) {
     cv.addEventListener("mousemove", function (ev) { ui.view.hover = tileFromEvent(ui, ev); });
     cv.addEventListener("mouseleave", function () { ui.view.hover = null; });
-    cv.addEventListener("contextmenu", function (ev) { ev.preventDefault(); cancel(ui); });
+    // Right-click cancels; in 3D a right-drag turns the camera instead.
+    cv.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+    cv.addEventListener("mouseup", function (ev) {
+      if (ev.button === 2 && !(ui.app.renderer && EE.render.rightDragged(ui.app.renderer))) cancel(ui);
+    });
     cv.addEventListener("click", function (ev) {
       var tile = tileFromEvent(ui, ev);
       if (!tile || ui.app.paused) return;
@@ -148,7 +153,9 @@
       ui.view.selectedId = t ? t.id : null;
       ui.lastPanel = "";
     });
+  }
 
+  function bindButtons(ui) {
     ui.els.start.addEventListener("click", function () { ui.app.startWave(); });
     ui.els.pause.addEventListener("click", function () { ui.app.togglePause(); });
     ui.els.speed.addEventListener("click", function () { ui.app.toggleSpeed(); });
@@ -175,6 +182,7 @@
         case "speed": app.toggleSpeed(); break;
         case "wave": if (!app.paused) app.startWave(); break;
         case "pick": if (!app.paused && !ended) pickBuild(ui, a.type); break;
+        case "camera": if (app.renderer) EE.render.resetCamera(app.renderer); break;
       }
     });
   }
@@ -362,7 +370,7 @@
         b.classList.toggle("locked", locked);
         b.disabled = ended;
       });
-      ui.els.canvas.classList.toggle("building", !!ui.view.buildType);
+      ui.els.canvases.forEach(function (cv) { if (cv) cv.classList.toggle("building", !!ui.view.buildType); });
     }
     updateSignal(ui);
     renderPanel(ui);

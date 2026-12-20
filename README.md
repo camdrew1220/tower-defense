@@ -1,6 +1,6 @@
 # England Expects
 
-A tower defence game in the age of sail, 1798–1805. Enemy ships sail up the channel; spend prize money on shore batteries to sink them before they slip past the line. Survive all 15 waves to win the battle.
+A tower defence game in the age of sail, 1798–1805. Enemy ships sail up the channel; spend prize money on shore batteries to sink them before they slip past the line. Survive all 10 waves to win the battle.
 
 ## Start
 Open `index.html` in any modern browser. Double-clicking it is fine: no install, no server, no internet needed.
@@ -49,7 +49,9 @@ Each battle's best result is saved in your browser as stars: ★★★ no lives 
 - Watch the wave preview for Raiders and ships of the line, and build for them before the wave starts.
 
 ### Keys
-`Space` pause · `1`–`5` pick a battery · `S` signal · `F` 1×/2× speed · `Enter` start the next wave · `M` mute · `Esc` cancel or open the pause menu
+`Space` pause · `1`–`5` pick a battery · `S` signal · `F` 1×/2× speed · `Enter` start the next wave · `R` reset the view · `M` mute · `Esc` cancel or open the pause menu
+
+The battle is shown in 3D: scroll (or pinch) to zoom, right-drag to turn the view a little. On a computer without WebGL the game falls back to the flat 2D view.
 
 Settings (volume and mute) are on the title screen and in the pause menu.
 

@@ -20,7 +20,7 @@
           <button class="brass big" data-action="to-select">Set Sail</button>
           <button class="brass" data-action="to-settings">Settings</button>
         </div>
-        <p class="small-print">Click a battery in the shop, then a tile beside the channel. Space pauses, 1&ndash;5 pick a battery, S raises the signal.</p>
+        <p class="small-print">Click a battery in the shop, then a tile beside the channel. Scroll to zoom, right-drag to turn the view. Space pauses, 1&ndash;5 pick a battery, S raises the signal, R resets the view.</p>
       </div>
     </section>
 
@@ -53,6 +53,7 @@
             <span class="signal-flags"></span><span class="signal-label">England Expects</span><span class="signal-charge"></span>
           </button>
           <button id="btn-mute" class="brass icon" title="Sound on or off (M)">&#9835;</button>
+          <button id="btn-camera" class="brass icon" title="Reset the view (R)">&#10227;</button>
           <button id="btn-speed" class="brass" title="Game speed">1&times;</button>
           <button id="btn-pause" class="brass" title="Pause (Space)">Pause</button>
           <button id="btn-start-wave" class="brass" title="Start the next wave">Start wave</button>
@@ -61,7 +62,8 @@
 
       <main id="board">
         <div id="canvas-wrap">
-          <canvas id="game" width="960" height="576"></canvas>
+          <canvas id="game3d" class="battle-canvas" hidden></canvas>
+          <canvas id="game" class="battle-canvas" width="960" height="576"></canvas>
 
           <!-- Pause, settings, victory and defeat all show here, over the battle -->
           <div id="overlay" hidden>
@@ -128,6 +130,15 @@
   <script src="js/game.js"></script>
   <script src="js/save.js"></script>
   <script src="js/controls.js"></script>
+  <script src="js/render2d.js"></script>
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/camera3d.js"></script>
+  <script src="js/world3d.js"></script>
+  <script src="js/ships3d.js"></script>
+  <script src="js/towers3d.js"></script>
+  <script src="js/effects3d.js"></script>
+  <script src="js/overlay3d.js"></script>
+  <script src="js/render3d.js"></script>
   <script src="js/render.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/screens.js"></script>
