@@ -8,39 +8,116 @@
 </head>
 <body>
   <div id="app">
-    <header id="hud" class="parchment">
-      <h1>England Expects</h1>
-      <div class="hud-stats">
-        <span class="stat" title="Prize money"><span class="label">Prize money</span> <b id="hud-money">£0</b></span>
-        <span class="stat" title="Lives"><span class="label">Lives</span> <b id="hud-lives">0</b></span>
-        <span class="stat" title="Wave"><span class="label">Wave</span> <b id="hud-wave">0</b></span>
-      </div>
-      <div class="hud-buttons">
-        <button id="btn-pause" class="brass">Pause</button>
-        <button id="btn-start-wave" class="brass">Start wave</button>
-      </div>
-    </header>
 
-    <main id="board">
-      <div id="canvas-wrap">
-        <canvas id="game" width="960" height="576"></canvas>
-        <div id="overlay" hidden>
-          <div class="overlay-card parchment">
-            <h2 id="overlay-title"></h2>
-            <p id="overlay-text"></p>
-            <button id="overlay-btn" class="brass">Fight again</button>
-          </div>
+    <!-- Title screen -->
+    <section id="screen-title" class="screen">
+      <div class="title-card parchment">
+        <div class="flag-line" data-flags="ENGLANDEXPECTS"></div>
+        <h1 class="title">England Expects</h1>
+        <p class="subtitle">A tower defence of the age of sail, 1798&ndash;1805</p>
+        <p class="title-quote">&ldquo;England expects that every man will do his duty.&rdquo;</p>
+        <div class="menu-buttons">
+          <button class="brass big" data-action="to-select">Set Sail</button>
+          <button class="brass" data-action="to-settings">Settings</button>
+        </div>
+        <p class="small-print">Click a battery in the shop, then a tile beside the channel. Space pauses, 1&ndash;5 pick a battery, S raises the signal.</p>
+      </div>
+    </section>
+
+    <!-- Battle select, drawn as a sea chart -->
+    <section id="screen-select" class="screen" hidden>
+      <div class="chart-card parchment">
+        <div class="chart-head">
+          <button class="brass" data-action="to-title">&larr; Back</button>
+          <h2>Admiralty Chart: Choose Your Battle</h2>
+          <span class="total-stars" id="total-stars"></span>
+        </div>
+        <div id="chart">
+          <canvas id="chart-canvas" width="900" height="460"></canvas>
+          <div id="chart-markers"></div>
         </div>
       </div>
+    </section>
 
-      <aside id="side" class="parchment">
-        <h2>Batteries</h2>
-        <div id="shop"></div>
-        <div id="battery-panel" hidden></div>
-        <p id="next-wave"></p>
-        <p id="hint"></p>
-      </aside>
-    </main>
+    <!-- The battle -->
+    <section id="screen-game" class="screen" hidden>
+      <header id="hud" class="parchment">
+        <span class="battle-name" id="hud-battle">The Nile</span>
+        <div class="hud-stats">
+          <span class="stat" title="Prize money"><span class="label">Prize</span> <b id="hud-money">£0</b></span>
+          <span class="stat" title="Lives"><span class="label">Lives</span> <b id="hud-lives">0</b></span>
+          <span class="stat" title="Wave"><span class="label">Wave</span> <b id="hud-wave">0</b></span>
+        </div>
+        <div class="hud-buttons">
+          <button id="btn-signal" class="brass signal" title="England Expects (S): all batteries fire 50% faster for 10 seconds">
+            <span class="signal-flags"></span><span class="signal-label">England Expects</span><span class="signal-charge"></span>
+          </button>
+          <button id="btn-mute" class="brass icon" title="Sound on or off (M)">&#9835;</button>
+          <button id="btn-speed" class="brass" title="Game speed">1&times;</button>
+          <button id="btn-pause" class="brass" title="Pause (Space)">Pause</button>
+          <button id="btn-start-wave" class="brass" title="Start the next wave">Start wave</button>
+        </div>
+      </header>
+
+      <main id="board">
+        <div id="canvas-wrap">
+          <canvas id="game" width="960" height="576"></canvas>
+
+          <!-- Pause, settings, victory and defeat all show here, over the battle -->
+          <div id="overlay" hidden>
+            <div class="overlay-card parchment" id="pause-menu" hidden>
+              <div class="flag-line" data-flags="PAUSE"></div>
+              <h2>Paused</h2>
+              <div class="menu-buttons column">
+                <button class="brass big" data-action="resume">Resume</button>
+                <button class="brass" data-action="restart">Restart battle</button>
+                <button class="brass" data-action="to-settings">Settings</button>
+                <button class="brass" data-action="to-select">Quit to chart</button>
+              </div>
+            </div>
+            <div class="overlay-card parchment" id="end-card" hidden>
+              <div class="flag-line" id="end-flags"></div>
+              <h2 id="end-title"></h2>
+              <div class="stars" id="end-stars"></div>
+              <p id="end-text"></p>
+              <p id="end-unlock" class="unlock-note"></p>
+              <div class="menu-buttons">
+                <button class="brass" data-action="restart">Fight again</button>
+                <button class="brass" data-action="next-battle" id="btn-next-battle">Next battle</button>
+                <button class="brass" data-action="to-select">Battle chart</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside id="side" class="parchment">
+          <h2>Batteries</h2>
+          <div id="shop"></div>
+          <div id="battery-panel" hidden></div>
+          <div id="next-wave"></div>
+          <p id="hint"></p>
+        </aside>
+      </main>
+    </section>
+
+    <!-- Settings: shown from the title or the pause menu -->
+    <div id="settings" class="modal" hidden>
+      <div class="overlay-card parchment settings-card">
+        <h2>Settings</h2>
+        <label class="setting">
+          <span>Volume</span>
+          <input type="range" id="set-volume" min="0" max="100" step="1">
+          <output id="set-volume-out"></output>
+        </label>
+        <label class="setting check">
+          <input type="checkbox" id="set-mute"> <span>Mute all sound</span>
+        </label>
+        <p class="small-print" id="set-note"></p>
+        <div class="menu-buttons">
+          <button class="brass" data-action="close-settings">Done</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Classic scripts, in dependency order (no modules, so file:// works). -->
@@ -50,8 +127,10 @@
   <script src="js/waves.js"></script>
   <script src="js/game.js"></script>
   <script src="js/save.js"></script>
+  <script src="js/controls.js"></script>
   <script src="js/render.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/screens.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

@@ -8,10 +8,11 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 - Browser check: Playwright is preinstalled in the cloud sandbox; load `file://.../index.html`, watch for console errors and page errors.
 
 ## Layout
-- `index.html` loads classic scripts in dependency order: map, enemies, towers, waves, game, save, render, audio, ui, main. New files must be added there in the right place.
-- Logic (no DOM, runs in Node): `js/map.js`, `js/enemies.js`, `js/towers.js`, `js/waves.js`, `js/game.js`, `js/save.js` (progress in localStorage key `ee.progress`; storage injectable for tests).
+- `index.html` loads classic scripts in dependency order: map, enemies, towers, waves, game, save, controls, render, audio, screens, ui, main. New files must be added there in the right place.
+- Logic (no DOM, runs in Node): `js/map.js`, `js/enemies.js`, `js/towers.js`, `js/waves.js`, `js/game.js`, `js/save.js` (progress in localStorage key `ee.progress`; storage injectable for tests), `js/controls.js` (interface rules: keys, battle list, panel numbers).
 - `js/audio.js`: Web Audio sounds, volume and mute (`EE.audio`, saved under `ee.audio`); main.js feeds it `state.events`. To voice a new event, add it to `soundsForEvent`.
-- Browser only: `js/render.js` (canvas drawing and effects), `js/ui.js` (DOM, input), `js/main.js` (boot and loop).
+- Browser only: `js/render.js` (canvas drawing and effects), `js/screens.js` (title, sea chart, settings, pause and end cards; buttons use `data-action`), `js/ui.js` (HUD, shop, battery panel, input), `js/main.js` (boot, screen switching, loop).
+- Screens: `app.screen` is `title`, `select` or `game`; pause, victory and defeat are overlays on the game; settings is a modal over any screen.
 - `css/style.css`: parchment-and-brass styling.
 
 ## Conventions
