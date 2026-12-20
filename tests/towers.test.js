@@ -19,10 +19,11 @@ test("every battery has a key, a blurb and three levels that get stronger", () =
     for (let i = 1; i < 3; i++) {
       const a = def.levels[i - 1], b = def.levels[i];
       assert.ok(b.upgradeCost > 0, id + " upgrade cost");
-      assert.ok(b.damage >= a.damage && b.range >= a.range && b.reload <= a.reload, id + " level " + (i + 1));
+      if (def.support) assert.ok(b.boost > a.boost && b.range >= a.range, id + " level " + (i + 1));
+      else assert.ok(b.damage >= a.damage && b.range >= a.range && b.reload <= a.reload, id + " level " + (i + 1));
     }
   }
-  assert.deepStrictEqual([...keys].sort(), ["1", "2", "3", "4", "5"]);
+  assert.deepStrictEqual([...keys].sort(), ["1", "2", "3", "4", "5", "6", "7"]);
 });
 
 test("upgrading costs money, raises stats and counts toward the sale price", () => {
