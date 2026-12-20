@@ -1,0 +1,15 @@
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# Node (tests use only built-in node:test, but keep stray installs out)
+node_modules/
+npm-debug.log*
+
+# Local screenshots and scratch output
+screenshots/
+*.log
+tmp/

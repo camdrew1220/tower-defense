@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>England Expects</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud" class="parchment">
+      <h1>England Expects</h1>
+      <div class="hud-stats">
+        <span class="stat" title="Prize money"><span class="label">Prize money</span> <b id="hud-money">£0</b></span>
+        <span class="stat" title="Lives"><span class="label">Lives</span> <b id="hud-lives">0</b></span>
+        <span class="stat" title="Wave"><span class="label">Wave</span> <b id="hud-wave">0</b></span>
+      </div>
+      <div class="hud-buttons">
+        <button id="btn-pause" class="brass">Pause</button>
+        <button id="btn-start-wave" class="brass">Start wave</button>
+      </div>
+    </header>
+
+    <main id="board">
+      <div id="canvas-wrap">
+        <canvas id="game" width="960" height="576"></canvas>
+        <div id="overlay" hidden>
+          <div class="overlay-card parchment">
+            <h2 id="overlay-title"></h2>
+            <p id="overlay-text"></p>
+            <button id="overlay-btn" class="brass">Fight again</button>
+          </div>
+        </div>
+      </div>
+
+      <aside id="side" class="parchment">
+        <h2>Batteries</h2>
+        <div id="shop"></div>
+        <div id="battery-panel" hidden></div>
+        <p id="next-wave"></p>
+        <p id="hint"></p>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Classic scripts, in dependency order (no modules, so file:// works). -->
+  <script src="js/map.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/towers.js"></script>
+  <script src="js/waves.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
