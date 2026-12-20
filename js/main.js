@@ -16,9 +16,34 @@
     restart: function () {
       app.state = EE.game.createGame(app.battleId);
       app.paused = false;
+      app.resultSaved = false;
       EE.ui.reset(app.ui);
-    }
+    },
+    // Starts a battle by id if the campaign has unlocked it. A new map
+    // needs a new renderer, because the coastline is drawn once per map.
+    startBattle: function (battleId) {
+      if (!EE.map.BATTLES[battleId] || !EE.save.isUnlocked(battleId)) return false;
+      app.battleId = battleId;
+      app.renderer = EE.render.createRenderer(document.getElementById("game"), EE.map.createMap(battleId));
+      app.restart();
+      return true;
+    },
+    resultSaved: false
   };
+
+  // Saves the battle's result once, when it ends. recordResult keeps the
+  // best, so a second call from the interface does no harm.
+  function saveResult(events) {
+    if (app.resultSaved) return;
+    for (var i = 0; i < events.length; i++) {
+      var e = events[i];
+      if (e.type === "victory" || e.type === "defeat") {
+        app.resultSaved = true;
+        EE.save.recordResult(app.battleId, app.state.lives, e.type === "victory");
+        return;
+      }
+    }
+  }
 
   function boot() {
     app.state = EE.game.createGame(app.battleId);
@@ -36,6 +61,7 @@
         acc += dt * app.speed;
         while (acc >= STEP) { EE.game.update(app.state, STEP); acc -= STEP; }
       }
+      saveResult(app.state.events);
       EE.render.handleEvents(app.renderer, app.state.events, app.state);
       app.state.events.length = 0;
       EE.render.draw(app.renderer, app.state, app.ui.view, visualDt, clock);

@@ -8,8 +8,8 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 - Browser check: Playwright is preinstalled in the cloud sandbox; load `file://.../index.html`, watch for console errors and page errors.
 
 ## Layout
-- `index.html` loads classic scripts in dependency order: map, enemies, towers, waves, game, render, ui, main. New files must be added there in the right place.
-- Logic (no DOM, runs in Node): `js/map.js`, `js/enemies.js`, `js/towers.js`, `js/waves.js`, `js/game.js`.
+- `index.html` loads classic scripts in dependency order: map, enemies, towers, waves, game, save, render, ui, main. New files must be added there in the right place.
+- Logic (no DOM, runs in Node): `js/map.js`, `js/enemies.js`, `js/towers.js`, `js/waves.js`, `js/game.js`, `js/save.js` (progress in localStorage key `ee.progress`; storage injectable for tests).
 - Browser only: `js/render.js` (canvas drawing and effects), `js/ui.js` (DOM, input), `js/main.js` (boot and loop).
 - `css/style.css`: parchment-and-brass styling.
 
@@ -20,4 +20,5 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 - Game phases: `build` (between waves), `wave`, `won`, `lost`.
 - Fixed logic step of 1/60 s in main.js; speed-up runs more steps, pause runs none.
 - No frameworks, ES modules, fetch of local files, or external assets. Wrap localStorage in try/catch.
+- To add a battle: add it to `BATTLES` and `BATTLE_ORDER` in map.js (with `unlockedBy`); a test checks channel tiles match its waypoints.
 - To add a ship or battery: add its stats to `ENEMY_TYPES` / `TOWER_TYPES`, and a draw function to `SHIP_DRAWERS` / `TOWER_DRAWERS` in render.js.
