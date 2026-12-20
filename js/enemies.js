@@ -39,10 +39,10 @@
 
   function place(enemy) {
     if (!enemy.path) return;
-    var pos = mapApi.positionAt(enemy.path, enemy.dist);
+    var pos = mapApi.positionAt(enemy.path, enemy.dist), lane = enemy.lane || 0;
     enemy.angle = pos.angle;
-    enemy.x = pos.x - Math.sin(pos.angle) * enemy.lane;
-    enemy.y = pos.y + Math.cos(pos.angle) * enemy.lane;
+    enemy.x = pos.x - Math.sin(pos.angle) * lane;
+    enemy.y = pos.y + Math.cos(pos.angle) * lane;
   }
 
   // Sailing distance left before this ship slips past the line.
