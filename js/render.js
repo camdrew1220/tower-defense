@@ -267,14 +267,14 @@
 
   // A fore-and-aft sail: from the tack at x out along its boom (or lateen yard),
   // swung `swing` radians off the stern, bellied out to leeward by the wind.
-  function foreAftSail(g, x, length, swing, time, seed, lateen) {
+  function foreAftSail(g, x, length, swing, time, seed, lateen, sail, shade) {
     var tx = lateen ? x + length * 0.3 : x;
     var ex = x - Math.cos(swing) * length, ey = Math.sin(swing) * length;
     var bx = ex - tx, by = ey, bl = Math.hypot(bx, by);
     var belly = length * (0.42 + Math.sin(time * 2 + seed) * 0.06);
     var nx = -by / bl, ny = bx / bl;
     if (ny * ey < 0) { nx = -nx; ny = -ny; } // belly to leeward, away from the hull's centreline side it swung to
-    g.fillStyle = COLORS.sail; g.strokeStyle = COLORS.sailShade; g.lineWidth = 1;
+    g.fillStyle = sail || COLORS.sail; g.strokeStyle = shade || COLORS.sailShade; g.lineWidth = 1;
     g.beginPath();
     g.moveTo(tx, 0);
     g.quadraticCurveTo((tx + ex) / 2 + nx * belly, ey / 2 + ny * belly, ex, ey);
@@ -366,12 +366,13 @@
     g.strokeStyle = "#a8332b"; g.lineWidth = 1.2; // red rail
     g.save(); g.scale(0.92, 0.88); hullPath(g, len, beam, 0.18); g.restore(); g.stroke();
     var sw = Math.sin(time * 1.8 + seed) * 0.05;
-    foreAftSail(g, len * 0.26, len * 0.5, 0.55 + sw, time, seed, true);
-    foreAftSail(g, -len * 0.12, len * 0.45, 0.6 + sw, time, seed + 1, true);
-    // a black pennant
-    var w = Math.sin(time * 7 + seed) * 1.5;
+    // Rust-red lateen sails, so a Raider never reads as a white-sailed Cutter.
+    foreAftSail(g, len * 0.26, len * 0.5, 0.55 + sw, time, seed, true, "#9b3324", "#5e1a12");
+    foreAftSail(g, -len * 0.12, len * 0.45, 0.6 + sw, time, seed + 1, true, "#9b3324", "#5e1a12");
+    // a long black pennant
+    var w = Math.sin(time * 7 + seed) * 2;
     g.fillStyle = "#111";
-    g.beginPath(); g.moveTo(-len * 0.5, -2); g.lineTo(-len * 0.5 - 9, w); g.lineTo(-len * 0.5, 2); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(-len * 0.5, -3); g.lineTo(-len * 0.5 - 14, w); g.lineTo(-len * 0.5, 3); g.closePath(); g.fill();
   }
 
   // Flagship: a huge three-decker with gilded trim, stacked sails and a great ensign.
@@ -839,6 +840,14 @@
     }
 
     drawWrecks(g, rd, dt, time);
+    // While a Raider is afloat, mark its shortcut across the shallows.
+    if (state.map.raiderPath && state.enemies.some(function (e) { return e.raider; })) {
+      g.save();
+      g.strokeStyle = "rgba(170, 50, 35, 0.45)"; g.lineWidth = 2; g.setLineDash([6, 8]);
+      g.lineDashOffset = -time * 12;
+      tracePath(g, state.map.raiderPath.points); g.stroke();
+      g.restore();
+    }
     state.enemies.forEach(function (e) {
       drawShip(g, e.type, e.x * TS, e.y * TS, smoothAngle(rd, e, dt), time, e.id);
     });
