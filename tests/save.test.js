@@ -76,3 +76,15 @@ test("broken or missing storage never throws", () => {
   const none = S.createStore(null);
   assert.strictEqual(none.recordResult("nile", 8, true), 1);
 });
+
+test("progress saved by version 1 still loads", () => {
+  // Exactly what version 1 wrote after winning The Nile (2 stars) and Copenhagen (3).
+  const storage = fakeStorage();
+  storage.setItem("ee.progress", '{"battles":{"nile":{"stars":2,"bestLives":14,"plays":3},"copenhagen":{"stars":3,"bestLives":20,"plays":1}}}');
+  const s = S.createStore(storage);
+  assert.strictEqual(s.getStars("nile"), 2);
+  assert.strictEqual(s.getStars("copenhagen"), 3);
+  assert.ok(s.isUnlocked("trafalgar"));
+  assert.ok(s.isVictoryUnlocked());
+  assert.strictEqual(s.totalStars(), 5);
+});

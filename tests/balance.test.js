@@ -5,19 +5,28 @@ const test = require("node:test");
 const assert = require("node:assert");
 const bot = require("./bot.js");
 
+const PLANS = Object.keys(bot.PLANS);
+
 test("every battle can be won with a sensible mix of batteries", () => {
-  for (const id of ["nile", "copenhagen", "trafalgar"]) {
-    const r = bot.play(id, "heavy", { victory: id !== "nile" });
-    assert.ok(r.won, id + " lost at wave " + r.wave);
-  }
+  assert.ok(bot.play("nile", "heavy").won, "nile");
+  assert.ok(bot.play("copenhagen", "heavy", { victory: true }).won, "copenhagen");
+  assert.ok(bot.play("trafalgar", "heavy").won, "trafalgar");
 });
 
-test("The Nile can be won with Royal Marines alone, but not without losses", () => {
-  const r = bot.play("nile", "marines");
-  assert.ok(r.won, "lost at wave " + r.wave);
-  assert.ok(r.lives < 20, "marines alone lost no lives");
+test("The Nile is won by every plan, but Royal Marines alone lose lives", () => {
+  PLANS.forEach((p) => assert.ok(bot.play("nile", p).won, p + " lost The Nile"));
+  assert.ok(bot.play("nile", "marines").lives < 20, "marines alone lost no lives");
 });
 
-test("Trafalgar cannot be won with Royal Marines alone", () => {
+test("Trafalgar is hard: Marines alone and no upgrades lose, and so do several plans", () => {
   assert.strictEqual(bot.play("trafalgar", "marines", { victory: true }).won, false);
+  assert.strictEqual(bot.play("trafalgar", "noUpgrades").won, false);
+  const lost = PLANS.filter((p) => !bot.play("trafalgar", p).won);
+  assert.ok(lost.length >= 3, "only " + lost.join(", ") + " lost Trafalgar");
+  const best = Math.max(...PLANS.map((p) => bot.play("trafalgar", p).lives));
+  assert.ok(best <= 15, "Trafalgar won with " + best + " lives left");
+});
+
+test("neither new battery wins on its own: fireships alone are not enough at Trafalgar", () => {
+  assert.strictEqual(bot.play("trafalgar", "fireships").won, false);
 });

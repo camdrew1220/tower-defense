@@ -30,6 +30,8 @@ html, body {
 }
 
 #app { max-width: 1240px; margin: 0 auto; padding: 12px; }
+/* In battle the map grows to fill the window's height (20:12 map plus HUD and shop). */
+#app.in-battle { max-width: min(1900px, max(1000px, calc((100vh - 116px) * 5 / 3 + 290px))); }
 
 .parchment {
   background:

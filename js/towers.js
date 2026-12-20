@@ -78,13 +78,13 @@
       ]
     },
     victory: {
-      id: "victory", name: "HMS Victory", key: "5", cost: 300, projectileSpeed: 11,
+      id: "victory", name: "HMS Victory", key: "5", cost: 275, projectileSpeed: 11,
       hitsRaiders: true, placement: "water", unique: true, locked: true, broadside: true,
       blurb: "Nelson's flagship. Moored beside the channel, she fires broadsides to both sides at once. One per battle.",
       levels: [
-        { range: 3.2, reload: 2.2, damage: 60 },
-        { range: 3.5, reload: 2.0, damage: 85, upgradeCost: 220 },
-        { range: 3.8, reload: 1.8, damage: 120, upgradeCost: 320 }
+        { range: 3.5, reload: 2.0, damage: 80 },
+        { range: 3.8, reload: 1.8, damage: 115, upgradeCost: 200 },
+        { range: 4.2, reload: 1.6, damage: 160, upgradeCost: 280 }
       ]
     }
   };

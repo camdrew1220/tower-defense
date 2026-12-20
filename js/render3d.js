@@ -45,7 +45,6 @@
     var quality = opts.quality || loadQuality();
     var gl = glFor(canvas);
     gl.shadowMap.enabled = quality === "high";
-    gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === "high" ? 2 : 1));
 
     var scene = new THREE.Scene();
     var camera = new THREE.PerspectiveCamera(36, map.cols / map.rows, 0.1, 300);
@@ -63,7 +62,34 @@
     EE.overlay3d.init(rd);
     resize(rd);
     EE.camera3d.update(rd.cam, 1);
+    prewarm(rd);
     return rd;
+  }
+
+  // Compiles the shaders of every ship and battery model before the battle
+  // starts. Otherwise the first Gunboat or the first upgraded fort compiles
+  // its shaders mid-wave, which showed as a 100+ ms hitch in testing.
+  function prewarm(rd) {
+    var tmp = new THREE.Group(), id = -1000;
+    try {
+      Object.keys(EE.ships3d.MODELS).forEach(function (type) {
+        var e = { id: id--, type: type, x: 0, y: 0, angle: 0, hp: 1, maxHp: 1, alive: true };
+        tmp.add(EE.ships3d.create(type, e, rd));
+      });
+      Object.keys(EE.towers3d.MODELS).forEach(function (type) {
+        if (!EE.towers.TOWER_TYPES[type]) return;
+        var t = EE.towers.createTower(type, id--, 0, 0);
+        for (var lv = 1; lv <= EE.towers.MAX_LEVEL; lv++) {
+          if (lv > 1) EE.towers.levelUp(t);
+          tmp.add(EE.towers3d.create(t));
+        }
+      });
+      tmp.position.set(-500, -500, -500);
+      rd.scene.add(tmp);
+      rd.gl.compile(rd.scene, rd.camera);
+    } catch (err) { /* a missing model only costs the hitch it would have anyway */ }
+    rd.scene.remove(tmp);
+    tmp.children.slice().forEach(function (o) { removeObj(tmp, o); });
   }
 
   // Frees GPU memory of a battle's scene (the WebGL renderer itself is kept).
@@ -78,10 +104,22 @@
     EE.overlay3d.dispose(rd);
   }
 
+  // Most pixels drawn a frame: High goes up to 2x the screen's pixels but
+  // never past about 3.7 million (a large Retina window would be 6+ million,
+  // which costs more than the sharpness is worth); Low draws at 1x.
+  var MAX_PIXELS = { high: 3.7e6, low: 1.6e6 };
+  function pixelRatioFor(quality, w, h) {
+    var dpr = window.devicePixelRatio || 1;
+    var cap = Math.sqrt((MAX_PIXELS[quality] || MAX_PIXELS.high) / Math.max(1, w * h));
+    return Math.max(0.75, Math.min(dpr, quality === "high" ? 2 : 1, cap));
+  }
+
   function resize(rd) {
     var w = rd.canvas.clientWidth || 960, h = rd.canvas.clientHeight || 576;
-    if (w === rd.width && h === rd.height) return;
-    rd.width = w; rd.height = h;
+    var pr = pixelRatioFor(rd.quality, w, h);
+    if (w === rd.width && h === rd.height && pr === rd.pixelRatio) return;
+    rd.width = w; rd.height = h; rd.pixelRatio = pr;
+    rd.gl.setPixelRatio(pr);
     rd.gl.setSize(w, h, false);
     rd.camera.aspect = w / h;
     rd.camera.updateProjectionMatrix();
