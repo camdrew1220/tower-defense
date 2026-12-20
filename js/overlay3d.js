@@ -207,7 +207,7 @@
   function tileAt(map, tiles, c, r) { return tiles && tiles[r] ? tiles[r][c] : null; }
 
   function buildMast(rd) {
-    var spot = mastTile(rd);
+    var spot = rd.signalSpot || mastTile(rd); // world3d keeps this tile clear of scenery
     if (!spot) return;
     var g = new THREE.Group();
     g.name = "signal-mast";
