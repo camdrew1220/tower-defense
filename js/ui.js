@@ -1,8 +1,11 @@
-// ui.js: the HTML interface around the canvas (HUD, shop, battery panel,
-// messages) and mouse/keyboard input. Calls game.js to change state.
+// ui.js: the battle interface around the canvas. HUD, the shop, the
+// battery panel, the next-wave preview, the pause, speed and signal
+// buttons, and mouse and keyboard input. Calls game.js to change state.
 (function () {
   "use strict";
   var EE = window.EE;
+  var C = EE.controls;
+  var MODE_LABELS = { first: "First", last: "Last", strongest: "Strongest", closest: "Closest" };
 
   function $(id) { return document.getElementById(id); }
 
@@ -11,48 +14,100 @@
       app: app,
       view: { buildType: null, hover: null, selectedId: null },
       els: {
-        money: $("hud-money"), lives: $("hud-lives"), wave: $("hud-wave"),
-        start: $("btn-start-wave"), pause: $("btn-pause"),
+        battle: $("hud-battle"), money: $("hud-money"), lives: $("hud-lives"), wave: $("hud-wave"),
+        start: $("btn-start-wave"), pause: $("btn-pause"), speed: $("btn-speed"), signal: $("btn-signal"),
         shop: $("shop"), panel: $("battery-panel"), nextWave: $("next-wave"),
-        hint: $("hint"), overlay: $("overlay"), overlayTitle: $("overlay-title"),
-        overlayText: $("overlay-text"), overlayBtn: $("overlay-btn"), canvas: $("game")
+        hint: $("hint"), canvas: $("game")
       },
-      lastHud: ""
+      lastHud: "", lastPanel: "", lastPreview: "", hintText: "", hintUntil: 0
     };
+    var flags = ui.els.signal.querySelector(".signal-flags");
+    flags.innerHTML = '<i></i><i></i><i></i><i></i>';
     buildShop(ui);
     bindInput(ui);
     return ui;
   }
 
+  // A small canvas drawn with the same artwork as the battle.
+  function iconCanvas(size) {
+    var cv = document.createElement("canvas");
+    var dpr = window.devicePixelRatio || 1;
+    cv.width = size * dpr; cv.height = size * dpr;
+    cv.style.width = size + "px"; cv.style.height = size + "px";
+    var g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { cv: cv, g: g };
+  }
+
+  function towerIcon(type) {
+    var ic = iconCanvas(40), TS = EE.render.TILE_SIZE;
+    ic.g.scale(40 / TS, 40 / TS);
+    try { EE.render.drawTower(ic.g, { type: type, x: 0.5, y: 0.5, angle: -Math.PI / 2, id: 1, level: 1 }, 0, false); } catch (e) { /* no art yet */ }
+    return ic.cv;
+  }
+
+  function shipIcon(type) {
+    var ic = iconCanvas(30), TS = EE.render.TILE_SIZE;
+    var def = EE.enemies.ENEMY_TYPES[type] || { size: 0.8 };
+    var scale = Math.min(1, 1.0 / Math.max(0.5, def.size || 0.8)) * 0.6;
+    ic.g.translate(15, 15); ic.g.scale(scale, scale); ic.g.rotate(-Math.PI / 4);
+    try { EE.render.drawShip(ic.g, type, 0, 0, 0, 0, 1); } catch (e) { /* no art yet */ }
+    return ic.cv;
+  }
+
   function buildShop(ui) {
     var types = EE.towers.TOWER_TYPES;
+    ui.els.shop.innerHTML = "";
     Object.keys(types).forEach(function (id) {
       var t = types[id];
       var b = document.createElement("button");
       b.className = "shop-item";
       b.dataset.type = id;
-      b.innerHTML = '<span class="shop-key">' + t.key + '</span>' +
-        '<span class="shop-name">' + t.name + '</span>' +
-        '<span class="shop-cost">£' + t.cost + '</span>';
-      b.title = t.name + " (" + t.key + "): range " + t.range + ", damage " + t.damage;
+      b.appendChild(towerIcon(id));
+      var text = document.createElement("span");
+      text.className = "shop-text";
+      text.innerHTML = '<span class="shop-name">' + t.name + '</span>' +
+        '<span class="shop-meta">' + (t.hitsRaiders === false ? "Cannot hit Raiders" : "Hits Raiders") + '</span>';
+      b.appendChild(text);
+      var cost = document.createElement("span");
+      cost.className = "shop-right";
+      cost.innerHTML = '<span class="shop-cost">£' + t.cost + '</span><span class="shop-key">' + t.key + '</span>';
+      b.appendChild(cost);
+      b.title = t.name + " (key " + t.key + ")" + (t.blurb ? ": " + t.blurb : "") +
+        "\nRange " + t.range + (t.damage !== undefined ? ", damage " + t.damage : "") + (t.reload ? ", reload " + t.reload + "s" : "");
       b.addEventListener("click", function () { pickBuild(ui, id); });
       ui.els.shop.appendChild(b);
     });
   }
 
-  function pickBuild(ui, type) {
-    ui.view.buildType = ui.view.buildType === type ? null : type;
-    ui.view.selectedId = null;
-    renderPanel(ui);
-    setHint(ui, ui.view.buildType ? "Click a dotted tile beside the channel to build. Right-click or Esc to cancel." : "");
+  function flash(ui, text) {
+    ui.hintText = text;
+    ui.hintUntil = performance.now() + 2500;
+    ui.els.hint.textContent = text;
+    ui.els.hint.classList.add("warn");
   }
 
-  function setHint(ui, text) { ui.els.hint.textContent = text || defaultHint(ui); }
+  function pickBuild(ui, type) {
+    var state = ui.app.state;
+    if (type && (state.phase === "won" || state.phase === "lost")) return;
+    if (type && C.isTypeLocked(state, type)) {
+      flash(ui, EE.towers.TOWER_TYPES[type].name + " is unlocked by winning The Nile.");
+      return;
+    }
+    ui.view.buildType = ui.view.buildType === type ? null : type;
+    ui.view.selectedId = null;
+    ui.lastPanel = "";
+  }
 
   function defaultHint(ui) {
     var s = ui.app.state;
+    if (ui.view.buildType) {
+      var def = EE.towers.TOWER_TYPES[ui.view.buildType];
+      return "Click a dotted tile to build " + def.name + ". Right-click or Esc to cancel.";
+    }
     if (s.phase === "build" && s.waveIndex < 0) return "Build a battery, then press Start wave.";
-    return "Pick a battery from the shop, or click a battery to inspect it.";
+    if (s.phase === "build") return "Between waves: build, upgrade, then send the next wave.";
+    return "Click a battery to see its range, upgrade it or change its aim.";
   }
 
   function tileFromEvent(ui, ev) {
@@ -65,6 +120,8 @@
     return { c: c, r: r };
   }
 
+  function inBattle(ui) { return ui.app.screen === "game" && !ui.app.settingsOpen; }
+
   function bindInput(ui) {
     var cv = ui.els.canvas;
     cv.addEventListener("mousemove", function (ev) { ui.view.hover = tileFromEvent(ui, ev); });
@@ -72,127 +129,233 @@
     cv.addEventListener("contextmenu", function (ev) { ev.preventDefault(); cancel(ui); });
     cv.addEventListener("click", function (ev) {
       var tile = tileFromEvent(ui, ev);
-      if (!tile) return;
+      if (!tile || ui.app.paused) return;
       var state = ui.app.state;
       if (ui.view.buildType) {
         var check = EE.game.canBuild(state, ui.view.buildType, tile.c, tile.r);
         if (check.ok) {
           EE.game.buildTower(state, ui.view.buildType, tile.c, tile.r);
-          // Keep the battery picked while the player can afford another.
-          if (state.money < EE.towers.TOWER_TYPES[ui.view.buildType].cost) pickBuild(ui, null);
+          // Keep the battery picked while the player can afford another one.
+          if (ui.view.buildType === "victory" || state.money < EE.towers.TOWER_TYPES[ui.view.buildType].cost) pickBuild(ui, null);
         } else {
-          setHint(ui, check.reason + ".");
+          var t0 = EE.game.towerAt(state, tile.c, tile.r);
+          if (t0) { ui.view.buildType = null; ui.view.selectedId = t0.id; ui.lastPanel = ""; return; }
+          flash(ui, check.reason + ".");
         }
         return;
       }
       var t = EE.game.towerAt(state, tile.c, tile.r);
       ui.view.selectedId = t ? t.id : null;
-      renderPanel(ui);
+      ui.lastPanel = "";
     });
 
     ui.els.start.addEventListener("click", function () { ui.app.startWave(); });
     ui.els.pause.addEventListener("click", function () { ui.app.togglePause(); });
-    ui.els.overlayBtn.addEventListener("click", function () { ui.app.restart(); });
+    ui.els.speed.addEventListener("click", function () { ui.app.toggleSpeed(); });
+    ui.els.signal.addEventListener("click", function () { useSignal(ui); });
 
     document.addEventListener("keydown", function (ev) {
-      if (ev.key === " ") { ev.preventDefault(); ui.app.togglePause(); return; }
-      if (ev.key === "Escape") { cancel(ui); return; }
-      var types = EE.towers.TOWER_TYPES;
-      Object.keys(types).forEach(function (id) { if (types[id].key === ev.key) pickBuild(ui, id); });
+      if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT")) return;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      var app = ui.app;
+      if (app.settingsOpen) { if (ev.key === "Escape") EE.screens.openSettings(app, false); return; }
+      if (app.screen === "title" && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); app.showScreen("select"); return; }
+      if (app.screen === "select" && ev.key === "Escape") { app.showScreen("title"); return; }
+      if (!inBattle(ui)) return;
+      var a = C.keyAction(ev.key);
+      if (!a) return;
+      var ended = app.state.phase === "won" || app.state.phase === "lost";
+      switch (a.action) {
+        case "pause": ev.preventDefault(); app.togglePause(); break;
+        case "cancel":
+          if (ui.view.buildType || ui.view.selectedId) cancel(ui);
+          else if (!ended) app.togglePause();
+          break;
+        case "signal": if (!app.paused) useSignal(ui); break;
+        case "speed": app.toggleSpeed(); break;
+        case "wave": if (!app.paused) app.startWave(); break;
+        case "pick": if (!app.paused && !ended) pickBuild(ui, a.type); break;
+      }
     });
+  }
+
+  function useSignal(ui) {
+    var app = ui.app;
+    if (app.paused || typeof EE.game.useSignal !== "function") return;
+    if (!EE.game.useSignal(app.state)) {
+      var st = C.signalStatus(app.state);
+      if (st && st.active) flash(ui, "The signal is already flying.");
+      else if (st) flash(ui, "The signal is recharging (" + Math.round(st.charge * 100) + "%).");
+    }
   }
 
   function cancel(ui) {
     ui.view.buildType = null;
     ui.view.selectedId = null;
-    renderPanel(ui);
-    setHint(ui, "");
+    ui.lastPanel = "";
+  }
+
+  // ---------- battery panel ----------
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
   }
 
   function renderPanel(ui) {
     var state = ui.app.state;
     var t = ui.view.selectedId && state.towers.find(function (x) { return x.id === ui.view.selectedId; });
     var p = ui.els.panel;
+    if (!t) { if (ui.view.selectedId) ui.view.selectedId = null; p.hidden = true; ui.lastPanel = ""; return; }
+    var info = C.towerInfo(state, t);
+    var key = [t.id, info.level, info.upgradeCost, info.affordable, info.refund, info.targetMode, state.phase].join("|");
+    if (key === ui.lastPanel) return;
+    ui.lastPanel = key;
     p.innerHTML = "";
-    if (!t) { p.hidden = true; return; }
     p.hidden = false;
-    var def = EE.towers.TOWER_TYPES[t.type];
-    var refund = Math.floor(t.spent * EE.game.SELL_REFUND);
-    var h = document.createElement("h3"); h.textContent = def.name; p.appendChild(h);
-    var stats = document.createElement("p");
-    stats.textContent = "Range " + t.range + " · Damage " + t.damage + " · Reload " + t.reload + "s";
+
+    var head = el("div", "panel-head");
+    head.appendChild(towerIcon(t.type));
+    var title = el("div", "panel-title");
+    title.appendChild(el("h3", "", info.name));
+    var lv = el("div", "levels");
+    for (var i = 1; i <= Math.max(info.maxLevel, info.level); i++) lv.appendChild(el("span", "pip" + (i <= info.level ? " on" : "")));
+    lv.appendChild(el("span", "level-text", "Level " + info.level));
+    title.appendChild(lv);
+    head.appendChild(title);
+    var close = el("button", "panel-close", "×");
+    close.title = "Close (Esc)";
+    close.addEventListener("click", function () { cancel(ui); });
+    head.appendChild(close);
+    p.appendChild(head);
+
+    var stats = el("dl", "panel-stats");
+    [["Range", info.range], ["Damage", info.damage], ["Reload", info.reload + "s"], ["Raiders", info.hitsRaiders ? "Yes" : "No"]].forEach(function (row) {
+      if (row[1] === undefined || row[1] === "undefineds") return;
+      stats.appendChild(el("dt", "", row[0])); stats.appendChild(el("dd", "", String(row[1])));
+    });
     p.appendChild(stats);
-    var sell = document.createElement("button");
-    sell.className = "brass";
-    sell.textContent = "Sell for £" + refund;
+    if (info.blurb) p.appendChild(el("p", "blurb", info.blurb));
+
+    p.appendChild(el("div", "panel-label", "Aim at"));
+    var modes = el("div", "modes");
+    info.modes.forEach(function (m) {
+      var b = el("button", "mode" + (m === info.targetMode ? " active" : ""), MODE_LABELS[m] || m);
+      b.addEventListener("click", function () { C.setTargetMode(state, t, m); ui.lastPanel = ""; });
+      modes.appendChild(b);
+    });
+    p.appendChild(modes);
+
+    var actions = el("div", "panel-actions");
+    var ended = state.phase === "won" || state.phase === "lost";
+    if (info.maxLevel > 1) {
+      var up = el("button", "brass", info.upgradable ? "Upgrade £" + info.upgradeCost : "Fully upgraded");
+      up.disabled = !info.upgradable || !info.affordable || ended;
+      if (info.upgradable && !info.affordable) up.title = "Not enough prize money";
+      up.addEventListener("click", function () {
+        if (EE.game.upgradeTower(state, t.id)) ui.lastPanel = "";
+        else flash(ui, "Not enough prize money.");
+      });
+      actions.appendChild(up);
+    }
+    var sell = el("button", "brass sell", "Sell £" + info.refund);
+    sell.disabled = ended;
+    sell.title = "Returns 70% of what you spent";
     sell.addEventListener("click", function () {
       EE.game.sellTower(state, t.id);
-      ui.view.selectedId = null;
-      renderPanel(ui);
+      cancel(ui);
     });
-    p.appendChild(sell);
+    actions.appendChild(sell);
+    p.appendChild(actions);
   }
 
-  // Called every frame; only touches the DOM when something changed.
-  function update(ui) {
-    var s = ui.app.state;
-    var key = [s.money, s.lives, s.waveIndex, s.phase, ui.app.paused, ui.view.buildType].join("|");
-    if (key === ui.lastHud) return;
-    ui.lastHud = key;
-    ui.els.money.textContent = "£" + s.money;
-    ui.els.lives.textContent = s.lives;
-    ui.els.wave.textContent = Math.max(0, s.waveIndex + 1) + " / " + s.waves.length;
-    ui.els.start.disabled = s.phase !== "build" || !EE.game.hasNextWave(s);
-    ui.els.start.textContent = s.waveIndex < 0 ? "Start wave" : "Next wave";
-    ui.els.pause.textContent = ui.app.paused ? "Resume" : "Pause";
-    ui.els.pause.disabled = s.phase === "won" || s.phase === "lost";
-    Array.prototype.forEach.call(ui.els.shop.children, function (b) {
-      var def = EE.towers.TOWER_TYPES[b.dataset.type];
-      b.classList.toggle("active", ui.view.buildType === b.dataset.type);
-      b.classList.toggle("poor", s.money < def.cost);
-    });
-    renderNextWave(ui);
-    if (!ui.view.buildType) setHint(ui, "");
-    renderOverlay(ui);
-  }
+  // ---------- next wave ----------
 
   function renderNextWave(ui) {
     var s = ui.app.state;
-    var el = ui.els.nextWave;
-    if (s.phase !== "build" || !EE.game.hasNextWave(s)) { el.textContent = ""; return; }
-    var counts = EE.waves.waveSummary(s.waves[s.waveIndex + 1]);
-    var parts = Object.keys(counts).map(function (k) { return counts[k] + " × " + EE.enemies.ENEMY_TYPES[k].name; });
-    el.textContent = "Next wave: " + parts.join(", ");
+    var preview = s.phase === "build" ? C.wavePreview(s, EE.enemies, EE.waves) : [];
+    var key = s.waveIndex + "|" + s.phase + "|" + preview.length;
+    if (key === ui.lastPreview) return;
+    ui.lastPreview = key;
+    var box = ui.els.nextWave;
+    box.innerHTML = "";
+    if (!preview.length) { box.hidden = true; return; }
+    box.hidden = false;
+    var last = s.waveIndex + 2 === s.waves.length;
+    box.appendChild(el("div", "panel-label", (last ? "Final wave " : "Next: wave ") + (s.waveIndex + 2)));
+    var list = el("ul", "wave-list");
+    preview.forEach(function (p) {
+      var li = el("li");
+      li.appendChild(shipIcon(p.type));
+      li.appendChild(el("span", "count", p.count + "×"));
+      li.appendChild(el("span", "", p.name));
+      list.appendChild(li);
+    });
+    box.appendChild(list);
   }
 
-  function renderOverlay(ui) {
-    var s = ui.app.state, o = ui.els;
-    if (s.phase === "won") {
-      o.overlay.hidden = false;
-      o.overlayTitle.textContent = "Victory!";
-      o.overlayText.textContent = "The enemy fleet is broken with " + s.lives + " lives to spare. " + s.shipsSunk + " ships sunk.";
-      o.overlayBtn.hidden = false;
-    } else if (s.phase === "lost") {
-      o.overlay.hidden = false;
-      o.overlayTitle.textContent = "Defeat";
-      o.overlayText.textContent = "Too many ships slipped past the line. " + s.shipsSunk + " ships sunk.";
-      o.overlayBtn.hidden = false;
-    } else if (ui.app.paused) {
-      o.overlay.hidden = false;
-      o.overlayTitle.textContent = "Paused";
-      o.overlayText.textContent = "Press Space or Resume to carry on.";
-      o.overlayBtn.hidden = true;
-    } else {
-      o.overlay.hidden = true;
+  // ---------- every frame ----------
+
+  function updateSignal(ui) {
+    var b = ui.els.signal;
+    var st = C.signalStatus(ui.app.state);
+    if (!st) { b.hidden = true; return; }
+    b.hidden = false;
+    var ended = ui.app.state.phase === "won" || ui.app.state.phase === "lost";
+    b.disabled = !st.ready || st.active || ended || ui.app.paused;
+    b.classList.toggle("active", st.active);
+    b.classList.toggle("ready", st.ready && !st.active);
+    b.style.setProperty("--charge", st.active ? 1 : st.charge);
+    b.querySelector(".signal-charge").textContent = st.active ? Math.ceil(st.remaining) + "s" : (st.ready ? "S" : Math.round(st.charge * 100) + "%");
+  }
+
+  function update(ui) {
+    var s = ui.app.state, app = ui.app;
+    if (!s) return;
+    var key = [s.battleId, s.money, s.lives, s.waveIndex, s.phase, app.paused, app.speed, ui.view.buildType].join("|");
+    if (key !== ui.lastHud) {
+      ui.lastHud = key;
+      ui.els.battle.textContent = s.map.name || (EE.map.BATTLES[s.battleId] || {}).name || "";
+      ui.els.money.textContent = "£" + s.money;
+      ui.els.lives.textContent = s.lives;
+      ui.els.lives.classList.toggle("low", s.lives <= 5);
+      ui.els.wave.textContent = Math.max(0, s.waveIndex + 1) + " / " + s.waves.length;
+      var ended = s.phase === "won" || s.phase === "lost";
+      ui.els.start.disabled = s.phase !== "build" || !EE.game.hasNextWave(s) || app.paused;
+      ui.els.start.textContent = s.waveIndex < 0 ? "Start wave" : "Next wave";
+      ui.els.pause.textContent = app.paused ? "Resume" : "Pause";
+      ui.els.pause.disabled = ended;
+      ui.els.speed.textContent = app.speed + "×";
+      ui.els.speed.classList.toggle("active", app.speed > 1);
+      Array.prototype.forEach.call(ui.els.shop.children, function (b) {
+        var def = EE.towers.TOWER_TYPES[b.dataset.type];
+        var locked = C.isTypeLocked(s, b.dataset.type);
+        b.classList.toggle("active", ui.view.buildType === b.dataset.type);
+        b.classList.toggle("poor", s.money < def.cost);
+        b.classList.toggle("locked", locked);
+        b.disabled = ended;
+      });
+      ui.els.canvas.classList.toggle("building", !!ui.view.buildType);
+    }
+    updateSignal(ui);
+    renderPanel(ui);
+    renderNextWave(ui);
+    if (performance.now() > ui.hintUntil) {
+      var h = defaultHint(ui);
+      if (h !== ui.hintText || ui.els.hint.classList.contains("warn")) {
+        ui.hintText = h; ui.els.hint.textContent = h; ui.els.hint.classList.remove("warn");
+      }
     }
   }
 
   function reset(ui) {
-    ui.view.buildType = null; ui.view.selectedId = null; ui.lastHud = "";
-    renderPanel(ui);
+    ui.view.buildType = null; ui.view.selectedId = null; ui.view.hover = null;
+    ui.lastHud = ""; ui.lastPanel = ""; ui.lastPreview = ""; ui.hintUntil = 0;
+    buildShop(ui);
   }
 
-  var api = { createUI: createUI, update: update, reset: reset, renderPanel: renderPanel };
-  if (typeof window !== "undefined") (window.EE = window.EE || {}).ui = api;
-  if (typeof module !== "undefined") module.exports = api;
+  var api = { createUI: createUI, update: update, reset: reset, pickBuild: pickBuild, cancel: cancel };
+  (window.EE = window.EE || {}).ui = api;
 })();
