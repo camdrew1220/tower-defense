@@ -42,3 +42,40 @@ test("positionAt walks the path and reports heading", () => {
   assert.ok(Math.abs(p.angle - Math.PI / 2) < 1e-9);
   assert.deepStrictEqual(M.positionAt(path, 99), { x: 4.5, y: 3.5, angle: Math.PI / 2 });
 });
+
+test("all three battles exist in campaign order and are 20 by 12", () => {
+  assert.deepStrictEqual(M.BATTLE_ORDER, ["nile", "copenhagen", "trafalgar"]);
+  for (const id of M.BATTLE_ORDER) {
+    const def = M.BATTLES[id];
+    assert.ok(def.name && def.place && def.year && def.note, id + " has its battle-select text");
+    const map = M.createMap(id);
+    assert.strictEqual(map.tiles.length, 12, id);
+    map.tiles.forEach((row) => assert.strictEqual(row.length, 20, id));
+  }
+  assert.strictEqual(M.BATTLES.copenhagen.unlockedBy, "nile");
+  assert.strictEqual(M.BATTLES.trafalgar.unlockedBy, "copenhagen");
+});
+
+test("each battle has enough build sites and water beside the channel", () => {
+  for (const id of M.BATTLE_ORDER) {
+    const map = M.createMap(id);
+    let build = 0, sea = 0;
+    for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
+      if (M.isBuildable(map, c, r)) build++;
+      if (map.tiles[r][c] === M.TILE.SEA && M.besideChannel(map, c, r)) sea++;
+    }
+    assert.ok(build >= 15, id + " build sites: " + build);
+    assert.ok(sea >= 4, id + " sea tiles beside the channel (for HMS Victory): " + sea);
+  }
+});
+
+test("routes start and end off the map, and get longer battle by battle", () => {
+  const lengths = M.BATTLE_ORDER.map((id) => {
+    const wp = M.BATTLES[id].waypoints;
+    const off = ([c, r]) => c < 0 || r < 0 || c >= M.COLS || r >= M.ROWS;
+    assert.ok(off(wp[0]) && off(wp[wp.length - 1]), id + " route enters and leaves off the map");
+    return M.createMap(id).path.length;
+  });
+  assert.ok(lengths[0] < lengths[2] && lengths[1] < lengths[2], "Trafalgar is the longest: " + lengths);
+  assert.ok(M.BATTLES.copenhagen.waypoints.length > M.BATTLES.nile.waypoints.length, "Copenhagen has more turns");
+});

@@ -97,3 +97,13 @@ test("losing every life loses the battle", () => {
   assert.strictEqual(s.lives, 0);
   assert.strictEqual(s.phase, "lost");
 });
+
+test("Copenhagen and Trafalgar battles can be played through", () => {
+  for (const id of ["copenhagen", "trafalgar"]) {
+    const s = G.createGame(id);
+    assert.ok(s.waves.length > 0, id + " has waves");
+    assert.ok(G.startNextWave(s));
+    for (let i = 0; i < 60 * 120 && s.phase === "wave"; i++) G.update(s, 1 / 60);
+    assert.ok(s.lives < G.START_LIVES, id + ": undefended ships sail the whole route and leak");
+  }
+});
