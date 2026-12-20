@@ -189,23 +189,16 @@
     if (t3 && t3.raf) { cancelAnimationFrame(t3.raf); t3.raf = 0; }
   }
 
-  // Graphics quality changed: rebuild on the next start (or now, if running).
-  function setQuality() {
+  // Graphics quality changed: adjust in place (a canvas keeps its first
+  // WebGL context, so the renderer itself is kept).
+  function setQuality(q) {
     if (!t3) return;
-    var running = !!t3.raf, canvas = t3.canvas;
-    stop();
-    t3.scene.traverse(function (o) {
-      if (o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose();
-      if (o.material && !(o.material.userData && o.material.userData.shared)) o.material.dispose();
-    });
-    t3.gl.dispose();
-    t3 = null;
-    if (running) {
-      // A canvas keeps its first context, so swap in a fresh canvas element.
-      var fresh = canvas.cloneNode(false);
-      canvas.parentNode.replaceChild(fresh, canvas);
-      start(fresh);
-    }
+    t3.quality = q === "low" ? "low" : "high";
+    t3.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, t3.quality === "high" ? 1.5 : 1));
+    var seg = t3.quality === "high" ? 160 : 80;
+    t3.sea.geometry.dispose();
+    t3.sea.geometry = new THREE.PlaneGeometry(90, 90, seg, seg).rotateX(-Math.PI / 2);
+    t3.w = 0; // resize on the next frame
   }
 
   // Draws one frame at a given time (for checks and screenshots).

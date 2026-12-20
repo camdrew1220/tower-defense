@@ -9,10 +9,11 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 - Browser check: Playwright is preinstalled in the cloud sandbox; load `file://.../index.html`, watch for console errors and page errors. For WebGL in headless Chromium launch with `--use-angle=swiftshader --enable-unsafe-swiftshader` (ignore its "GPU stall due to ReadPixels" warnings); `--disable-webgl` checks the 2D fallback.
 
 ## Layout
-- `index.html` loads classic scripts in dependency order: map, enemies, towers, waves, game, save, controls, render2d, vendor/three.min.js, camera3d, world3d, ships3d, towers3d, effects3d, overlay3d, render3d, render, audio, screens, ui, main. New files must be added there in the right place (`tests/scripts.test.js` checks the order).
-- Logic (no DOM, runs in Node): `js/map.js`, `js/enemies.js`, `js/towers.js`, `js/waves.js`, `js/game.js`, `js/save.js` (progress in localStorage key `ee.progress`; storage injectable for tests), `js/controls.js` (interface rules: keys, battle list, panel numbers).
+- `index.html` loads classic scripts in dependency order: map, enemies, towers, waves, game, save, controls, tutorial, render2d, vendor/three.min.js, camera3d, world3d, ships3d, towers3d, effects3d, overlay3d, render3d, render, title3d, audio, screens, ui, main. New files must be added there in the right place (`tests/scripts.test.js` checks the order).
+- Logic (no DOM, runs in Node): `js/map.js`, `js/enemies.js`, `js/towers.js`, `js/waves.js`, `js/game.js`, `js/save.js` (progress in localStorage key `ee.progress`; storage injectable for tests), `js/controls.js` (interface rules: keys, battle list, panel rows), `js/tutorial.js` (Nile tips: which shows when; saved under `ee.tutorial`).
 - `js/audio.js`: Web Audio sounds, volume and mute (`EE.audio`, saved under `ee.audio`); main.js feeds it `state.events`. To voice a new event, add it to `soundsForEvent`.
 - Rendering (browser only): `js/render.js` chooses 3D (`render3d.js`, Three.js 0.159.0 in `js/vendor/`) when WebGL works, else the version 1 2D view (`render2d.js`); `?renderer=2d` forces 2D. main.js and ui.js only call `EE.render`. The 3D parts and what each must provide are listed in DECISIONS.md ("How the 3D code is split").
+- `js/title3d.js`: the 3D flyover behind the title menu (own scene on `#title3d`).
 - Browser only: `js/screens.js` (title, sea chart, settings, pause and end cards; buttons use `data-action`), `js/ui.js` (HUD, shop, battery panel, input), `js/main.js` (boot, screen switching, loop).
 - Screens: `app.screen` is `title`, `select` or `game`; pause, victory and defeat are overlays on the game; settings is a modal over any screen.
 - `css/style.css`: parchment-and-brass styling.

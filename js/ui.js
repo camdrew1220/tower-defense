@@ -178,7 +178,7 @@
     var s = ui.app.state;
     if (ui.view.buildType) {
       var def = EE.towers.TOWER_TYPES[ui.view.buildType];
-      return "Click a dotted tile to build " + def.name + ". Right-click or Esc to cancel.";
+      return "Click a marked tile to build " + def.name + ". Right-click or Esc to cancel.";
     }
     if (s.phase === "build" && s.waveIndex < 0) return "Build a battery, then press Start wave.";
     if (s.phase === "build") return "Between waves: build, upgrade, then send the next wave.";
