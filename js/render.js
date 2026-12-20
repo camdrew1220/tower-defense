@@ -717,7 +717,7 @@
           delete rd.shipAngles[e.enemyId];
           break;
         case "burst":
-          rd.effects.push({ kind: "burst", x: e.x, y: e.y, r: e.radius, age: 0, life: 0.45 });
+          rd.effects.push({ kind: "burst", x: e.x, y: e.y, r: e.radius, chain: e.towerType === "chainshot", age: 0, life: 0.45 });
           break;
         case "upgrade":
           rd.effects.push({ kind: "dust", x: e.x, y: e.y, age: 0, life: 0.5 });
@@ -767,7 +767,8 @@
           }
           break;
         case "burst":
-          g.fillStyle = "rgba(255,200,110," + (0.35 * (1 - t)) + ")";
+          // Chain shot leaves a pale whirl of torn rigging; carronade shot a hot flash.
+          g.fillStyle = f.chain ? "rgba(230,225,205," + (0.25 * (1 - t)) + ")" : "rgba(255,200,110," + (0.35 * (1 - t)) + ")";
           g.beginPath(); g.arc(x, y, f.r * TS * (0.4 + t * 0.6), 0, Math.PI * 2); g.fill();
           g.strokeStyle = "rgba(255,255,255," + (0.7 * (1 - t)) + ")"; g.lineWidth = 2;
           g.beginPath(); g.arc(x, y, f.r * TS * (0.5 + t * 0.5), 0, Math.PI * 2); g.stroke();

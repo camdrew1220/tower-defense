@@ -42,7 +42,7 @@
       case "upgrade": return ["upgrade"];
       case "signal": return ["signal"];
       case "burst": return ["splash"];
-      case "spawn": return e.enemyType === "shipOfLine" || e.enemyType === "flagship" ? ["creak"] : [];
+      case "spawn": return e.enemyType === "liner" || e.enemyType === "flagship" ? ["creak"] : [];
       case "waveStart": return ["bell"];
       case "victory": return ["fanfare"];
       case "defeat": return ["drum"];

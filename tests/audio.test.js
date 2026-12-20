@@ -92,3 +92,8 @@ test("handleEvents and play are safe with no audio support", () => {
   assert.strictEqual(audio.unlock(), false);
   audio.handleEvents([{ type: "fire", towerType: "marines" }, { type: "victory" }]);
 });
+
+test("ships of the line and flagships creak as they come on", () => {
+  assert.deepStrictEqual(audio.soundsForEvent({ type: "spawn", enemyType: "liner" }), ["creak"]);
+  assert.deepStrictEqual(audio.soundsForEvent({ type: "spawn", enemyType: "gunboat" }), []);
+});

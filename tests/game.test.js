@@ -80,7 +80,7 @@ test("marines sink ships and earn prize money; clearing a wave pays a bonus", ()
 test("clearing the last wave wins the battle", () => {
   const s = G.createGame("nile");
   s.money = 100000;
-  for (let r = 0; r < s.map.rows; r++) for (let c = 0; c < s.map.cols; c++) G.buildTower(s, "marines", c, r);
+  for (let r = 0; r < s.map.rows; r++) for (let c = 0; c < s.map.cols; c++) G.buildTower(s, "longgun", c, r);
   for (let w = 0; w < s.waves.length; w++) {
     assert.ok(G.startNextWave(s));
     for (let t = 0; t < 120 && s.phase === "wave"; t += 1 / 60) { G.update(s, 1 / 60); s.events.length = 0; }

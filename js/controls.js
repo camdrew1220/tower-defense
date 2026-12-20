@@ -162,10 +162,10 @@
   var SHIP_NOTES = {
     gunboat: "Average speed and health.",
     cutter: "Quick, but lightly built.",
-    liner: "Slow and very tough. Costs 2 lives if it slips past.",
+    liner: "Slow, tough and thick-sided: musket balls barely dent her, so bring heavy guns. Costs 2 lives if it slips past.",
     longboat: "Tiny boats that row in packs.",
     raider: "Cuts across the shallows instead of following the channel. Only Marines, Long-guns and HMS Victory can hit it.",
-    flagship: "The enemy flagship: a huge three-decker. Costs 5 lives if it slips past."
+    flagship: "The enemy flagship: a huge, heavily armoured three-decker. Costs 5 lives if it slips past."
   };
 
   var api = {
