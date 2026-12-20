@@ -87,6 +87,10 @@
     if (towersApi.TOWER_TYPES[type].broadside) {
       tower.heading = channelHeading(state.map.path, tower.x, tower.y);
       tower.angle = tower.heading;
+    } else {
+      // A land battery faces the channel (its model, and its gun until it aims).
+      tower.heading = channelFacing(state.map.path, tower.x, tower.y);
+      tower.angle = tower.heading;
     }
     state.towers.push(tower);
     towersApi.applyBoosts(state.towers);
@@ -104,6 +108,18 @@
       if (d < best - 1e-9) { best = d; angle = s.angle; }
     });
     return angle;
+  }
+
+  // Direction from (x, y) to the nearest point of the channel.
+  function channelFacing(path, x, y) {
+    var best = Infinity, px = x + 1, py = y;
+    path.segments.forEach(function (s) {
+      var dx = s.b.x - s.a.x, dy = s.b.y - s.a.y;
+      var t = Math.max(0, Math.min(1, ((x - s.a.x) * dx + (y - s.a.y) * dy) / (dx * dx + dy * dy)));
+      var qx = s.a.x + dx * t, qy = s.a.y + dy * t, d = Math.hypot(qx - x, qy - y);
+      if (d < best - 1e-9) { best = d; px = qx; py = qy; }
+    });
+    return Math.atan2(py - y, px - x);
   }
 
   function findTower(state, id) {
@@ -515,7 +531,7 @@
     SIGNAL_DURATION: SIGNAL_DURATION, SIGNAL_RECHARGE: SIGNAL_RECHARGE, SIGNAL_BOOST: SIGNAL_BOOST,
     createGame: createGame, canBuild: canBuild, buildTower: buildTower, sellTower: sellTower,
     isUnlocked: isUnlocked, canPlaceOn: canPlaceOn, canUpgrade: canUpgrade, upgradeTower: upgradeTower,
-    channelHeading: channelHeading, pathDistAt: pathDistAt, boostedBy: boostedBy, boostLinks: boostLinks,
+    channelHeading: channelHeading, channelFacing: channelFacing, pathDistAt: pathDistAt, boostedBy: boostedBy, boostLinks: boostLinks,
     FIRESHIP_SPEED: FIRESHIP_SPEED, ENEMY_GUNS: ENEMY_GUNS, ENEMY_GUN_RANGE: ENEMY_GUN_RANGE, setTargetMode: setTargetMode, useSignal: useSignal, signalStatus: signalStatus, findTower: findTower,
     towerAt: towerAt, startNextWave: startNextWave, canCallEarly: canCallEarly, earlyReward: earlyReward, hasNextWave: hasNextWave, update: update
   };
