@@ -29,23 +29,23 @@
   // the camera's starting distance, so the look holds at any window size.
   var LIGHTING = {
     nile: [
-      { at: 0, sky: 0xf0c48e, sun: 0xffdcaa, sunI: 2.5, sunDir: [-0.7, 0.62, 0.35], amb: 0xffe4c6, ground: 0x6a5434, ambI: 0.85,
+      { at: 0, refl: 0.03, sky: 0xf0c48e, sun: 0xffdcaa, sunI: 2.5, sunDir: [-0.7, 0.62, 0.35], amb: 0xffe4c6, ground: 0x6a5434, ambI: 0.85,
         shallow: 0x5cb8ae, deep: 0x2e7a9c, channel: 0x1a4a70, foam: 0xfff6e4, fogN: 1.4, fogF: 3.2, night: 0, mist: 0 },
-      { at: 0.45, sky: 0xe98a4c, sun: 0xffa060, sunI: 2.2, sunDir: [-0.9, 0.3, 0.3], amb: 0xf6b080, ground: 0x6a4a34, ambI: 0.7,
-        shallow: 0x6a9a98, deep: 0x2c5a7a, channel: 0x234a6a, foam: 0xffe2c4, fogN: 1.3, fogF: 3.0, night: 0, mist: 0 },
-      { at: 0.75, sky: 0x8a4a5a, sun: 0xff7050, sunI: 1.1, sunDir: [-0.95, 0.14, 0.3], amb: 0xa07898, ground: 0x3a2a3a, ambI: 0.6,
-        shallow: 0x3f6678, deep: 0x1f3a58, channel: 0x18304c, foam: 0xe8c8c8, fogN: 1.2, fogF: 2.8, night: 0.45, mist: 0 },
-      { at: 1, sky: 0x16223f, sun: 0xb0c2ff, sunI: 1.1, sunDir: [0.5, 0.75, -0.4], amb: 0x7080b8, ground: 0x22283a, ambI: 0.7,
+      { at: 0.45, refl: 0.09, sky: 0xe98a4c, sun: 0xffa060, sunI: 2.2, sunDir: [-0.9, 0.3, 0.3], amb: 0xf2c4a4, ground: 0x6a4a34, ambI: 0.7,
+        shallow: 0x7ab8c0, deep: 0x3a78a6, channel: 0x1a3a62, foam: 0xffe2c4, fogN: 1.3, fogF: 3.0, night: 0, mist: 0 },
+      { at: 0.75, refl: 0.08, sky: 0x8a4a5a, sun: 0xff7050, sunI: 1.4, sunDir: [-0.95, 0.14, 0.3], amb: 0xa889a8, ground: 0x3a2a3a, ambI: 0.72,
+        shallow: 0x5a88a8, deep: 0x2c5480, channel: 0x22446e, foam: 0xe8c8c8, fogN: 1.2, fogF: 2.8, night: 0.45, mist: 0 },
+      { at: 1, refl: 0.05, sky: 0x16223f, sun: 0xb0c2ff, sunI: 1.1, sunDir: [0.5, 0.75, -0.4], amb: 0x7080b8, ground: 0x22283a, ambI: 0.7,
         shallow: 0x2c5670, deep: 0x163252, channel: 0x10284a, foam: 0xa8b8d0, fogN: 1.2, fogF: 2.8, night: 1, mist: 0 }
     ],
     copenhagen: [
-      { at: 0, sky: 0xa7b1ba, sun: 0xdfe8f0, sunI: 1.2, sunDir: [0.4, 0.8, 0.5], amb: 0xc8d2dc, ground: 0x505a5a, ambI: 1.0,
+      { at: 0, refl: 0.06, sky: 0xa7b1ba, sun: 0xdfe8f0, sunI: 1.2, sunDir: [0.4, 0.8, 0.5], amb: 0xc8d2dc, ground: 0x505a5a, ambI: 1.0,
         shallow: 0x7a9e9a, deep: 0x46687a, channel: 0x355467, foam: 0xf0f4f4, fogN: 0.55, fogF: 1.75, night: 0, mist: 1 },
-      { at: 1, sky: 0xbac7d2, sun: 0xf2f5f8, sunI: 2.0, sunDir: [0.45, 0.85, 0.45], amb: 0xd2dce6, ground: 0x505a5a, ambI: 0.85,
+      { at: 1, refl: 0.05, sky: 0xbac7d2, sun: 0xf2f5f8, sunI: 2.0, sunDir: [0.45, 0.85, 0.45], amb: 0xd2dce6, ground: 0x505a5a, ambI: 0.85,
         shallow: 0x74a6a2, deep: 0x3e6a80, channel: 0x2e5168, foam: 0xf4f8f8, fogN: 1.3, fogF: 3.0, night: 0, mist: 0.2 }
     ],
     trafalgar: [
-      { at: 0, sky: 0x8fc3ec, sun: 0xfffaf0, sunI: 3.0, sunDir: [0.2, 1.0, 0.3], amb: 0xdfefff, ground: 0x4a5a40, ambI: 0.75,
+      { at: 0, refl: 0.02, sky: 0x8fc3ec, sun: 0xfffaf0, sunI: 3.0, sunDir: [0.2, 1.0, 0.3], amb: 0xdfefff, ground: 0x4a5a40, ambI: 0.75,
         shallow: 0x3fb4c8, deep: 0x1552a2, channel: 0x0f4188, foam: 0xffffff, fogN: 1.6, fogF: 3.6, night: 0, mist: 0 }
     ]
   };
@@ -151,6 +151,7 @@
   // ---------- build ----------
 
   var oldTextures = []; // textures of the previous battle, freed on the next build
+  var liveEnv = null;    // the current battle's env, for parts that are not handed rd
 
   function build(rd) {
     oldTextures.forEach(function (t) { t.dispose(); });
@@ -166,6 +167,7 @@
       look: lerpKeys(keys, 0)
     };
     rd.lighting = rd.env.look;
+    liveEnv = rd.env;
 
     var scene = rd.scene, group = rd.groups.world;
     scene.background = new THREE.Color(rd.env.look.sky);
@@ -256,7 +258,7 @@
       uTime: { value: 0 }, uAmp: { value: cur.amp }, uK: { value: cur.k }, uSpeed: { value: cur.speed },
       uField: { value: f.tex }, uFieldBox: { value: new THREE.Vector4(f.x0, f.z0, f.w / f.res, f.h / f.res) },
       uShallow: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uChannel: { value: new THREE.Color() },
-      uFoam: { value: new THREE.Color() }, uCrestFoam: { value: rd.env.sea.crestFoam }, uGlow: { value: 0 }
+      uFoam: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uRefl: { value: 0.04 }, uCrestFoam: { value: rd.env.sea.crestFoam }, uGlow: { value: 0 }
     };
     mat.onBeforeCompile = function (sh) {
       Object.keys(u).forEach(function (k) { sh.uniforms[k] = u[k]; });
@@ -276,7 +278,7 @@
         ].join("\n"));
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + SEA_COMMON +
-          "\nuniform vec3 uShallow, uDeep, uChannel, uFoam;\nuniform float uCrestFoam, uGlow;\nfloat eeFoamAmt;")
+          "\nuniform vec3 uShallow, uDeep, uChannel, uFoam, uSky;\nuniform float uCrestFoam, uGlow, uRefl;\nfloat eeFoamAmt;")
         .replace("#include <color_fragment>", [
           "vec4 eeF = eeField(vWPos.xz);",
           "float land = eeF.r * 2.0;",
@@ -295,8 +297,18 @@
           "eeFoamAmt = clamp(foam, 0.0, 1.0);",
           "diffuseColor.rgb = mix(col, uFoam, eeFoamAmt * 0.9);"
         ].join("\n"))
+        .replace("#include <normal_fragment_maps>", [
+          "#include <normal_fragment_maps>",
+          "vec2 rp = vWPos.xz;",
+          "vec2 rg = 0.06 * vec2(cos(rp.x * 7.0 + rp.y * 2.0 + uTime * 2.3), cos(rp.y * 6.0 - rp.x * 3.0 + uTime * 1.9))",
+          "  + 0.05 * vec2(cos(rp.x * 13.0 - rp.y * 9.0 - uTime * 3.1), cos(rp.y * 15.0 + rp.x * 5.0 + uTime * 2.7))",
+          "  + (vec2(eeNoise(rp * 5.0 + uTime * 0.3), eeNoise(rp * 5.0 + 17.0 - uTime * 0.3)) - 0.5) * 0.12;",
+          "normal = normalize(normal + (viewMatrix * vec4(-rg.x, 0.0, -rg.y, 0.0)).xyz);"
+        ].join("\n"))
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, eeFoamAmt);")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFoam * eeFoamAmt * uGlow;");
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += uFoam * eeFoamAmt * uGlow;\n" +
+          "float eeFres = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);\n" +
+          "totalEmissiveRadiance += uSky * (uRefl + 0.3 * eeFres) * (1.0 - eeFoamAmt);");
     };
     mat.customProgramCacheKey = function () { return "ee-sea"; };
     var mesh = new THREE.Mesh(geo, mat);
@@ -643,7 +655,7 @@
   // ---------- light and weather ----------
 
   var LERP_HEX = ["sky", "sun", "amb", "ground", "shallow", "deep", "channel", "foam"];
-  var LERP_NUM = ["sunI", "ambI", "fogN", "fogF", "night", "mist"];
+  var LERP_NUM = ["refl", "sunI", "ambI", "fogN", "fogF", "night", "mist"];
 
   function lerpKeys(keys, p) {
     var a = keys[0], b = keys[keys.length - 1];
@@ -669,11 +681,11 @@
     rd.sun.position.set(map.cols / 2 + sd.x * 30, sd.y * 30, map.rows / 2 + sd.z * 30);
     env.night = L.night; env.mist = L.mist;
     // Smoke takes the colour of the light: warm at sunset, blue-grey at night.
-    env.smoke.copy(L.amb).multiplyScalar(0.55 * L.ambI).add(new THREE.Color(L.sun).multiplyScalar(0.18 * L.sunI));
-    env.smoke.r = Math.min(1, env.smoke.r); env.smoke.g = Math.min(1, env.smoke.g); env.smoke.b = Math.min(1, env.smoke.b);
+    var bright = Math.max(0.3, Math.min(1, 0.35 + 0.35 * L.ambI + 0.12 * L.sunI)) * (1 - 0.45 * L.night);
+    env.smoke.setRGB(1, 1, 1).lerp(L.amb, 0.35).multiplyScalar(bright);
     var u = rd.seaUniforms;
     if (u) {
-      u.uShallow.value.copy(L.shallow); u.uDeep.value.copy(L.deep); u.uChannel.value.copy(L.channel); u.uFoam.value.copy(L.foam);
+      u.uShallow.value.copy(L.shallow); u.uDeep.value.copy(L.deep); u.uChannel.value.copy(L.channel); u.uFoam.value.copy(L.foam); u.uSky.value.copy(L.sky); u.uRefl.value = L.refl;
       u.uGlow.value = 0.08 + L.night * 0.12;
     }
   }
@@ -729,7 +741,8 @@
 
   var api = {
     build: build, update: update, heightAt: heightAt, pickHeights: pickHeights, seaHeight: seaHeight,
-    LIGHTING: LIGHTING, SEA: SEA, HEIGHT: HEIGHT, progressOf: progressOf
+    LIGHTING: LIGHTING, SEA: SEA, HEIGHT: HEIGHT, progressOf: progressOf,
+    env: function () { return liveEnv; }
   };
   (window.EE = window.EE || {}).world3d = api;
 })();
