@@ -46,7 +46,7 @@
     ],
     trafalgar: [
       { at: 0, refl: 0.02, sky: 0x8fc3ec, sun: 0xfffaf0, sunI: 3.0, sunDir: [0.2, 1.0, 0.3], amb: 0xdfefff, ground: 0x4a5a40, ambI: 0.75,
-        shallow: 0x3fb4c8, deep: 0x1552a2, channel: 0x0f4188, foam: 0xffffff, fogN: 1.6, fogF: 3.6, night: 0, mist: 0 }
+        shallow: 0x3fb4c8, deep: 0x0f4590, channel: 0x2a7cc0, foam: 0xffffff, fogN: 1.6, fogF: 3.6, night: 0, mist: 0 }
     ]
   };
 
