@@ -125,7 +125,7 @@
       var obj = rd.ships[e.id];
       if (obj && obj.userData.ref !== e) { removeObj(rd.groups.ships, obj); obj = null; }
       if (!obj) {
-        obj = EE.ships3d.create(e.type, e);
+        obj = EE.ships3d.create(e.type, e, rd);
         obj.userData.ref = e;
         obj.userData.heading = e.angle;
         rd.ships[e.id] = obj;
@@ -143,6 +143,7 @@
       if (!alive) removeObj(rd.groups.ships, obj);
       return alive;
     });
+    if (EE.ships3d.frame) EE.ships3d.frame(rd, state, dt, time); // wakes, lanterns, sail motion
   }
 
   function syncTowers(rd, state, dt, time) {
