@@ -80,12 +80,12 @@
     for (var lon = -10; lon <= 30; lon += 5) {
       var px = project(w, h, lon, 0).x;
       g.beginPath(); g.moveTo(px, 0); g.lineTo(px, h); g.stroke();
-      g.fillText(Math.abs(lon) + "°" + (lon < 0 ? "W" : lon > 0 ? "E" : ""), px + 3, h - 6);
+      g.fillText(Math.abs(lon) + "°" + (lon < 0 ? "W" : lon > 0 ? "E" : ""), px + 3, h - 16);
     }
     for (var lat = 30; lat <= 55; lat += 5) {
       var py = project(w, h, 0, lat).y;
       g.beginPath(); g.moveTo(0, py); g.lineTo(w, py); g.stroke();
-      g.fillText(lat + "°N", 4, py - 3);
+      g.fillText(lat + "°N", 16, py - 3);
     }
 
     // Land: shallow tint, ink coast, then a fill.

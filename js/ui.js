@@ -275,8 +275,9 @@
 
   function renderNextWave(ui) {
     var s = ui.app.state;
-    var preview = s.phase === "build" ? C.wavePreview(s, EE.enemies, EE.waves) : [];
-    var key = s.waveIndex + "|" + s.phase + "|" + preview.length;
+    var early = !!(EE.game.canCallEarly && EE.game.canCallEarly(s));
+    var preview = s.phase === "build" || early ? C.wavePreview(s, EE.enemies, EE.waves) : [];
+    var key = s.waveIndex + "|" + s.phase + "|" + early + "|" + preview.length;
     if (key === ui.lastPreview) return;
     ui.lastPreview = key;
     var box = ui.els.nextWave;
@@ -316,7 +317,8 @@
   function update(ui) {
     var s = ui.app.state, app = ui.app;
     if (!s) return;
-    var key = [s.battleId, s.money, s.lives, s.waveIndex, s.phase, app.paused, app.speed, ui.view.buildType].join("|");
+    var early = !!(EE.game.canCallEarly && EE.game.canCallEarly(s));
+    var key = [s.battleId, s.money, s.lives, s.waveIndex, s.phase, early, app.paused, app.speed, ui.view.buildType].join("|");
     if (key !== ui.lastHud) {
       ui.lastHud = key;
       ui.els.battle.textContent = s.map.name || (EE.map.BATTLES[s.battleId] || {}).name || "";
@@ -325,8 +327,9 @@
       ui.els.lives.classList.toggle("low", s.lives <= 5);
       ui.els.wave.textContent = Math.max(0, s.waveIndex + 1) + " / " + s.waves.length;
       var ended = s.phase === "won" || s.phase === "lost";
-      ui.els.start.disabled = s.phase !== "build" || !EE.game.hasNextWave(s) || app.paused;
-      ui.els.start.textContent = s.waveIndex < 0 ? "Start wave" : "Next wave";
+      ui.els.start.disabled = !(early || (s.phase === "build" && EE.game.hasNextWave(s))) || app.paused;
+      ui.els.start.textContent = s.waveIndex < 0 ? "Start wave" : early ? "Next wave +£" + EE.game.earlyReward(s) : "Next wave";
+      ui.els.start.title = early ? "Send the next wave now for bonus prize money (Enter)" : "Start the next wave (Enter)";
       ui.els.pause.textContent = app.paused ? "Resume" : "Pause";
       ui.els.pause.disabled = ended;
       ui.els.speed.textContent = app.speed + "×";

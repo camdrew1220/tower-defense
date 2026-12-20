@@ -727,9 +727,14 @@
           rd.effects.push({ kind: "dust", x: e.x, y: e.y, age: 0, life: 0.5 });
           break;
         case "waveStart":
-          if (e.boss) rd.texts.push({ text: "The enemy flagship is coming!", x: state.map.cols / 2, y: 1.6, age: 0, life: 3, big: true });
+          if (e.boss) { clearBanners(rd); rd.texts.push({ text: "The enemy flagship is coming!", x: state.map.cols / 2, y: 1.6, age: 0, life: 3, big: true }); }
+          break;
+        case "earlyWave":
+          clearBanners(rd);
+          rd.texts.push({ text: "Sent early! +£" + e.bonus, x: state.map.cols / 2, y: 1.2, age: 0, life: 2, big: true });
           break;
         case "waveCleared":
+          clearBanners(rd);
           rd.texts.push({ text: "Wave cleared! +£" + e.bonus, x: state.map.cols / 2, y: 1.2, age: 0, life: 2, big: true });
           break;
       }
@@ -780,6 +785,9 @@
       }
     });
   }
+
+  // Only one big banner at a time, so quick waves don't stack their messages.
+  function clearBanners(rd) { rd.texts = rd.texts.filter(function (t) { return !t.big; }); }
 
   function drawWrecks(g, rd, dt, time) {
     rd.wrecks = rd.wrecks.filter(function (w) { w.age += dt; return w.age < w.life; });

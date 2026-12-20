@@ -39,6 +39,7 @@
       case "leak": return ["leak"];
       case "build": return ["whistle"];
       case "sell": return ["coins"];
+      case "earlyWave": return ["coins"];
       case "upgrade": return ["upgrade"];
       case "signal": return ["signal"];
       case "burst": return ["splash"];
@@ -128,7 +129,13 @@
     cannonSharp: function (a, t) { cannon(a, t, 0); },
     cannonMid: function (a, t) { cannon(a, t, 0.5); },
     broadside: function (a, t) {
-      for (var i = 0; i < 5; i++) cannon(a, t + i * 0.07 + Math.random() * 0.03, 0.85);
+      // Five guns in quick succession, through a quieter bus so the rolling
+      // broadside doesn't drown out every other battery.
+      var bus = a.ctx.createGain(), out = a.out;
+      bus.gain.setValueAtTime(0.55, t); bus.connect(out);
+      a.out = bus;
+      try { for (var i = 0; i < 5; i++) cannon(a, t + i * 0.07 + Math.random() * 0.03, 0.85); }
+      finally { a.out = out; }
     },
     musket: function (a, t) {
       noise(a, t, 0.15, "highpass", 1200 + Math.random() * 500, 0.8, 0.6, 0.001, 0.07);
@@ -159,9 +166,9 @@
       f.type = "bandpass"; f.frequency.setValueAtTime(700, t); f.Q.setValueAtTime(6, t);
       var g = a.ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.35, t + 0.1);
-      g.gain.linearRampToValueAtTime(0.15, t + 0.4);
-      g.gain.linearRampToValueAtTime(0.3, t + 0.6);
+      g.gain.linearRampToValueAtTime(0.55, t + 0.1);
+      g.gain.linearRampToValueAtTime(0.25, t + 0.4);
+      g.gain.linearRampToValueAtTime(0.48, t + 0.6);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
       o.connect(f); f.connect(g); g.connect(a.out);
       o.start(t); o.stop(t + 0.95);
@@ -192,8 +199,8 @@
       lfo.connect(depth); depth.connect(o.frequency);
       var g = a.ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.18, t + 0.05);
-      g.gain.setValueAtTime(0.18, t + 0.7);
+      g.gain.exponentialRampToValueAtTime(0.12, t + 0.05);
+      g.gain.setValueAtTime(0.12, t + 0.7);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
       o.connect(g); g.connect(a.out);
       o.start(t); lfo.start(t); o.stop(t + 0.9); lfo.stop(t + 0.9);

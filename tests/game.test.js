@@ -107,3 +107,20 @@ test("Copenhagen and Trafalgar battles can be played through", () => {
     assert.ok(s.lives < G.START_LIVES, id + ": undefended ships sail the whole route and leak");
   }
 });
+
+test("the next wave can be sent early for bonus prize money", () => {
+  const W = require("../js/waves.js");
+  const s = G.createGame("nile");
+  assert.strictEqual(G.canCallEarly(s), false);
+  G.startNextWave(s);
+  assert.strictEqual(G.startNextWave(s), false, "not while ships of this wave are still to come");
+  while (s.schedule.length) G.update(s, 1 / 60);
+  assert.ok(G.canCallEarly(s));
+  const money = s.money, reward = G.earlyReward(s);
+  assert.strictEqual(reward, W.waveBonus(0) + W.earlyBonus(0));
+  s.events.length = 0;
+  assert.ok(G.startNextWave(s));
+  assert.strictEqual(s.waveIndex, 1);
+  assert.strictEqual(s.money, money + reward);
+  assert.ok(s.events.some((e) => e.type === "earlyWave"));
+});

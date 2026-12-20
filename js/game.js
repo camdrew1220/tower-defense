@@ -179,8 +179,24 @@
 
   function hasNextWave(state) { return state.waveIndex + 1 < state.waves.length; }
 
+  // The next wave may be sent early once every ship of this one is at sea.
+  function canCallEarly(state) {
+    return state.phase === "wave" && state.schedule.length === 0 && state.enemies.length > 0 && hasNextWave(state);
+  }
+
+  // Prize money for sending the next wave now: this wave's clear bonus
+  // (paid at once, since the wave never "clears" on its own) plus an early bonus.
+  function earlyReward(state) {
+    if (!canCallEarly(state)) return 0;
+    return wavesApi.waveBonus(state.waveIndex) + wavesApi.earlyBonus(state.waveIndex);
+  }
+
   function startNextWave(state) {
-    if (state.phase !== "build" || !hasNextWave(state)) return false;
+    if (canCallEarly(state)) {
+      var early = wavesApi.earlyBonus(state.waveIndex), clear = wavesApi.waveBonus(state.waveIndex);
+      state.money += early + clear;
+      emit(state, "earlyWave", { wave: state.waveIndex, bonus: early + clear });
+    } else if (state.phase !== "build" || !hasNextWave(state)) return false;
     state.waveIndex++;
     state.waveTime = 0;
     state.schedule = wavesApi.buildSchedule(state.waves[state.waveIndex]);
@@ -313,7 +329,7 @@
     createGame: createGame, canBuild: canBuild, buildTower: buildTower, sellTower: sellTower,
     isUnlocked: isUnlocked, canPlaceOn: canPlaceOn, canUpgrade: canUpgrade, upgradeTower: upgradeTower,
     channelHeading: channelHeading, setTargetMode: setTargetMode, useSignal: useSignal, signalStatus: signalStatus, findTower: findTower,
-    towerAt: towerAt, startNextWave: startNextWave, hasNextWave: hasNextWave, update: update
+    towerAt: towerAt, startNextWave: startNextWave, canCallEarly: canCallEarly, earlyReward: earlyReward, hasNextWave: hasNextWave, update: update
   };
   if (typeof window !== "undefined") (window.EE = window.EE || {}).game = api;
   if (typeof module !== "undefined") module.exports = api;
