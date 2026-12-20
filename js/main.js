@@ -9,13 +9,13 @@
   var app = {
     state: null, renderer: null, ui: null,
     screen: "title", settingsOpen: false,
-    paused: false, speed: 1, battleId: "nile",
+    paused: false, speed: 1, battleId: "nile", sandbox: false,
     resultSaved: false, lastResult: null,
 
     showScreen: function (name) { EE.screens.show(app, name); },
 
     startWave: function () {
-      if (app.paused || app.screen !== "game") return;
+      if (app.paused || app.screen !== "game" || app.sandbox) return;
       EE.game.startNextWave(app.state);
     },
     setPaused: function (p) {
@@ -24,28 +24,33 @@
       EE.screens.renderOverlay(app);
     },
     togglePause: function () { app.setPaused(!app.paused); },
+    // The sandbox adds 4×; a battle offers 1× and 2×.
+    speeds: function () { return app.sandbox ? EE.sandbox.SPEEDS : SPEEDS; },
     toggleSpeed: function () {
-      app.speed = SPEEDS[(SPEEDS.indexOf(app.speed) + 1) % SPEEDS.length];
+      var list = app.speeds();
+      app.speed = list[(list.indexOf(app.speed) + 1) % list.length];
     },
+    // Battle rules (game.js) or sandbox rules (sandbox.js) for building,
+    // upgrading, selling and the signal.
+    rules: function () { return app.sandbox ? EE.sandbox : EE.game; },
 
     restart: function () {
-      app.state = EE.game.createGame(app.battleId, EE.controls.gameOptions());
+      app.state = app.sandbox ? EE.sandbox.createSandbox(app.battleId) : EE.game.createGame(app.battleId, EE.controls.gameOptions());
       app.paused = false;
       app.resultSaved = false;
       app.lastResult = null;
       EE.ui.reset(app.ui);
       EE.screens.renderOverlay(app);
     },
-    // Starts a battle by id if the campaign has unlocked it. A new map
-    // needs a new renderer, because the coastline is drawn once per map.
+    // Starts a battle by id if the campaign has unlocked it.
     startBattle: function (battleId) {
       if (!EE.map.BATTLES[battleId] || !EE.controls.isUnlocked(battleId)) return false;
-      app.battleId = battleId;
-      app.renderer = EE.render.createRenderer(document.getElementById("canvas-wrap"), EE.map.createMap(battleId), app.renderer);
-      app.speed = 1;
-      app.restart();
-      app.showScreen("game");
-      return true;
+      return openMap(battleId, false);
+    },
+    // Sandbox on any map, locked or not: nothing in it is saved.
+    startSandbox: function (battleId) {
+      if (!EE.map.BATTLES[battleId] || !EE.sandbox) return false;
+      return openMap(battleId, true);
     },
     quitToChart: function () {
       app.paused = false;
@@ -53,10 +58,21 @@
     }
   };
 
+  // A new map needs a new renderer, because the coastline is drawn once per map.
+  function openMap(battleId, sandbox) {
+    app.battleId = battleId;
+    app.sandbox = sandbox;
+    app.renderer = EE.render.createRenderer(document.getElementById("canvas-wrap"), EE.map.createMap(battleId), app.renderer);
+    app.speed = 1;
+    app.restart();
+    app.showScreen("game");
+    return true;
+  }
+
   // Saves the battle's result once, when it ends, and keeps what the
   // victory or defeat card needs to show.
   function saveResult(events) {
-    if (app.resultSaved) return;
+    if (app.resultSaved || app.sandbox) return; // the sandbox saves nothing
     for (var i = 0; i < events.length; i++) {
       var e = events[i];
       if (e.type === "victory" || e.type === "defeat") {
@@ -101,7 +117,8 @@
         var visualDt = running ? dt * app.speed : 0;
         if (running) {
           acc += dt * app.speed;
-          while (acc >= STEP) { EE.game.update(app.state, STEP); acc -= STEP; }
+          var step = app.sandbox ? EE.sandbox.update : EE.game.update;
+          while (acc >= STEP) { step(app.state, STEP); acc -= STEP; }
         }
         saveResult(app.state.events);
         EE.render.handleEvents(app.renderer, app.state.events, app.state);

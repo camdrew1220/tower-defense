@@ -32,10 +32,21 @@
           <button class="brass" data-action="to-title">&larr; Back</button>
           <h2>Admiralty Chart: Choose Your Battle</h2>
           <span class="total-stars" id="total-stars"></span>
+          <button class="brass" data-action="sandbox-open" title="Try every battery and upgrade freely">Sandbox</button>
         </div>
         <div id="chart">
           <canvas id="chart-canvas" width="900" height="460"></canvas>
           <div id="chart-markers"></div>
+          <!-- Sandbox: pick a map to try batteries on -->
+          <div id="sandbox-pick" class="overlay-card parchment" hidden>
+            <h2>Sandbox</h2>
+            <p>Unlimited prize money, every battery (HMS Victory too), free upgrades and endless lives. You send the ships. Nothing is saved.</p>
+            <div class="panel-label">Choose a map</div>
+            <div class="menu-buttons" id="sandbox-maps"></div>
+            <div class="menu-buttons">
+              <button class="brass small" data-action="sandbox-close">Cancel</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -47,7 +58,7 @@
         <div class="hud-stats">
           <span class="stat" title="Prize money"><span class="label">Prize</span> <b id="hud-money">£0</b></span>
           <span class="stat" title="Lives"><span class="label">Lives</span> <b id="hud-lives">0</b></span>
-          <span class="stat" title="Wave"><span class="label">Wave</span> <b id="hud-wave">0</b></span>
+          <span class="stat" id="hud-wave-stat" title="Wave"><span class="label">Wave</span> <b id="hud-wave">0</b></span>
         </div>
         <div class="hud-buttons">
           <button id="btn-signal" class="brass signal" title="England Expects (S): all batteries fire 50% faster for 10 seconds">
@@ -96,6 +107,7 @@
         <aside id="side" class="parchment">
           <h2>Batteries</h2>
           <div id="shop"></div>
+          <div id="sandbox-panel" hidden></div>
           <div id="battery-panel" hidden></div>
           <div id="next-wave"></div>
           <p id="hint"></p>

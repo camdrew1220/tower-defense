@@ -143,19 +143,20 @@
       rows.push({ key: "range", label: "Range", value: round(tower.range, 2) + " tiles" });
       return rows;
     }
-    var shot = def.fireship ? "ram " + tower.damage + ", fire " + tower.burn + "/s for " + tower.burnTime + "s" : String(tower.damage);
-    if (def.broadside) shot += " each side";
-    if (tower.splash) shot += " (splash " + round(tower.splash, 2) + " tiles)";
-    if (def.fireship && tower.count > 1) shot = tower.count + " × " + shot;
-    rows.push({ key: "perShot", label: def.fireship ? "Per fireship" : "Damage per shot", value: shot });
+    rows.push({ key: "perShot", label: def.fireship ? "Ram damage" : "Damage per shot", value: tower.damage + (def.broadside ? " a side" : "") });
+    if (def.fireship) {
+      rows.push({ key: "fire", label: "Fire", value: tower.burn + "/s for " + tower.burnTime + "s" });
+      if (tower.count > 1) rows.push({ key: "count", label: "Fireships", value: String(tower.count) });
+    }
+    if (tower.splash) rows.push({ key: "splash", label: "Splash", value: round(tower.splash, 2) + " tiles" });
 
     // Reload as it is now: a semaphore boost and the signal both speed it up.
     var rate = (1 + (tower.boost || 0)) * (signal ? gameApi.SIGNAL_BOOST : 1);
     var notes = [];
     if (tower.boost) notes.push("semaphore");
     if (signal) notes.push("signal");
-    rows.push({ key: "reload", label: def.fireship ? "Launches every" : "Reload", value: round(tower.reload / rate, 2) + "s" + (notes.length ? " (" + notes.join(" + ") + ")" : "") });
-    rows.push({ key: "range", label: "Range", value: round(tower.range, 2) + " tiles" + (tower.boost ? " (+" + Math.round(tower.boost * 100) + "%)" : "") });
+    rows.push({ key: "reload", label: def.fireship ? "Launches every" : "Reload", value: round(tower.reload / rate, 2) + "s" + (notes.length ? "*" : ""), note: notes.join(" and ") });
+    rows.push({ key: "range", label: "Range", value: round(tower.range, 2) + " tiles" + (tower.boost ? "*" : ""), note: tower.boost ? "semaphore +" + Math.round(tower.boost * 100) + "%" : "" });
     if (tower.slow) rows.push({ key: "slow", label: "Slows ships", value: "to " + Math.round(tower.slow * 100) + "% for " + tower.slowTime + "s" });
     rows.push({ key: "damage", label: "Damage dealt", value: String(Math.round(log.damage)) });
     rows.push({ key: "sunk", label: "Ships sunk", value: String(log.sunk) });

@@ -155,8 +155,8 @@ test("batteries sink sent ships, which the stats count", () => {
   const rows = sandbox.towerStats(s, busiest);
   const get = (k) => rows.find((r) => r.key === k).value;
   assert.strictEqual(get("perShot"), String(busiest.damage));
-  assert.strictEqual(get("reload"), busiest.reload + "s");
-  assert.strictEqual(get("range"), busiest.range + " tiles");
+  assert.strictEqual(get("reload").replace("*", ""), busiest.reload / (1 + busiest.boost) + "s");
+  assert.strictEqual(get("range").replace("*", ""), Math.round(busiest.range * 100) / 100 + " tiles");
   assert.strictEqual(get("damage"), String(busiest.log.damage));
   assert.strictEqual(get("sunk"), String(busiest.log.sunk));
 });
