@@ -6,6 +6,10 @@
   var EE = window.EE;
   var C = EE.controls;
   var MODE_LABELS = { first: "First", last: "Last", strongest: "Strongest", closest: "Closest" };
+  var MODE_TIPS = {
+    first: "The ship closest to slipping past", last: "The ship furthest from the end",
+    strongest: "The ship with the most health left", closest: "The ship nearest this battery"
+  };
 
   function $(id) { return document.getElementById(id); }
 
@@ -25,7 +29,77 @@
     flags.innerHTML = '<i></i><i></i><i></i><i></i>';
     buildShop(ui);
     bindInput(ui);
+    createTip(ui);
+    restartTutorial(ui);
     return ui;
+  }
+
+  // ---------- Nile tutorial tips ----------
+
+  function createTip(ui) {
+    var tip = document.createElement("div");
+    tip.id = "tutorial-tip";
+    tip.className = "parchment";
+    tip.hidden = true;
+    tip.setAttribute("role", "status");
+    tip.innerHTML = '<div class="tip-count"></div><p class="tip-text"></p>' +
+      '<div class="tip-buttons"><button type="button" class="tip-skip">Skip tips</button></div><span class="tip-arrow"></span>';
+    tip.querySelector(".tip-skip").addEventListener("click", function () {
+      if (EE.tutorial) EE.tutorial.skip(ui.tut);
+      tip.hidden = true;
+      if (EE.screens && EE.screens.refreshSettings) EE.screens.refreshSettings();
+    });
+    document.body.appendChild(tip);
+    ui.tip = { el: tip, id: "", text: tip.querySelector(".tip-text"), count: tip.querySelector(".tip-count"), arrow: tip.querySelector(".tip-arrow") };
+  }
+
+  function restartTutorial(ui) {
+    ui.tut = EE.tutorial ? EE.tutorial.create(ui.app.battleId) : null;
+    if (ui.tip) { ui.tip.id = ""; ui.tip.el.hidden = true; }
+  }
+
+  // The first visible element among a comma-separated list, in that order.
+  function findTarget(sel) {
+    var parts = sel.split(",");
+    for (var i = 0; i < parts.length; i++) {
+      var e = document.querySelector(parts[i].trim());
+      if (e && e.offsetParent !== null && e.getBoundingClientRect().width > 0) return e;
+    }
+    return null;
+  }
+
+  function updateTip(ui) {
+    var app = ui.app, tipUI = ui.tip;
+    var step = null;
+    if (ui.tut && app.screen === "game" && !app.paused && !app.settingsOpen && EE.tutorial) step = EE.tutorial.current(ui.tut, app.state, ui.view);
+    var target = step ? findTarget(step.target) : null;
+    if (!step || !target) { tipUI.el.hidden = true; tipUI.id = ""; return; }
+    if (tipUI.id !== step.id) {
+      tipUI.id = step.id;
+      tipUI.text.textContent = step.text;
+      tipUI.count.textContent = "Tip " + step.number + " of " + step.total;
+      tipUI.el.classList.remove("show"); void tipUI.el.offsetWidth; tipUI.el.classList.add("show");
+    }
+    tipUI.el.hidden = false;
+    placeTip(tipUI, target, step.place);
+  }
+
+  // Puts the tip beside its target, with the arrow pointing at it.
+  function placeTip(tipUI, target, place) {
+    var r = target.getBoundingClientRect(), el = tipUI.el;
+    var w = el.offsetWidth, h = el.offsetHeight, gap = 14;
+    var x, y, side = place;
+    if (place === "left") { x = r.left - w - gap; y = r.top + Math.min(r.height, 60) / 2 - 26; if (x < 8) side = "below"; }
+    if (place === "center") { x = r.left + r.width / 2 - w / 2; y = r.top + 18; }
+    if (side === "below") { x = r.left + r.width / 2 - w / 2; y = r.bottom + gap; }
+    x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
+    y = Math.max(8, y);
+    el.style.left = Math.round(x + window.scrollX) + "px";
+    el.style.top = Math.round(y + window.scrollY) + "px";
+    el.dataset.side = side;
+    var a = tipUI.arrow.style;
+    if (side === "left") { a.left = ""; a.top = "26px"; }
+    else if (side === "below") { a.top = ""; a.left = Math.round(Math.max(12, Math.min(w - 24, r.left + r.width / 2 - x - 8))) + "px"; }
   }
 
   // A small canvas drawn with the same artwork as the battle.
@@ -59,22 +133,23 @@
     var types = EE.towers.TOWER_TYPES;
     ui.els.shop.innerHTML = "";
     Object.keys(types).forEach(function (id) {
-      var t = types[id];
+      var info = C.shopInfo(id);
       var b = document.createElement("button");
       b.className = "shop-item";
       b.dataset.type = id;
       b.appendChild(towerIcon(id));
       var text = document.createElement("span");
       text.className = "shop-text";
-      text.innerHTML = '<span class="shop-name">' + t.name + '</span>' +
-        '<span class="shop-meta">' + (t.hitsRaiders === false ? "Cannot hit Raiders" : "Hits Raiders") + '</span>';
+      text.innerHTML = '<span class="shop-name"></span><span class="shop-meta"></span>';
+      text.firstChild.textContent = info.name;
+      text.lastChild.textContent = info.meta;
       b.appendChild(text);
       var cost = document.createElement("span");
       cost.className = "shop-right";
-      cost.innerHTML = '<span class="shop-cost">£' + t.cost + '</span><span class="shop-key">' + t.key + '</span>';
+      cost.innerHTML = '<span class="shop-cost">£' + info.cost + '</span><span class="shop-key">' + info.key + '</span>';
       b.appendChild(cost);
-      b.title = t.name + " (key " + t.key + ")" + (t.blurb ? ": " + t.blurb : "") +
-        "\nRange " + t.range + (t.damage !== undefined ? ", damage " + t.damage : "") + (t.reload ? ", reload " + t.reload + "s" : "");
+      b.title = info.name + " (key " + info.key + ")" + (info.blurb ? ": " + info.blurb : "") + "\n" +
+        info.stats.map(function (r) { return r[0] + " " + r[1]; }).join(", ");
       b.addEventListener("click", function () { pickBuild(ui, id); });
       ui.els.shop.appendChild(b);
     });
@@ -103,7 +178,7 @@
     var s = ui.app.state;
     if (ui.view.buildType) {
       var def = EE.towers.TOWER_TYPES[ui.view.buildType];
-      return "Click a dotted tile to build " + def.name + ". Right-click or Esc to cancel.";
+      return "Click a marked tile to build " + def.name + ". Right-click or Esc to cancel.";
     }
     if (s.phase === "build" && s.waveIndex < 0) return "Build a battery, then press Start wave.";
     if (s.phase === "build") return "Between waves: build, upgrade, then send the next wave.";
@@ -226,7 +301,7 @@
     var p = ui.els.panel;
     if (!t) { if (ui.view.selectedId) ui.view.selectedId = null; p.hidden = true; ui.lastPanel = ""; return; }
     var info = C.towerInfo(state, t);
-    var key = [t.id, info.level, info.upgradeCost, info.affordable, info.refund, info.targetMode, state.phase].join("|");
+    var key = [t.id, info.level, info.upgradeCost, info.affordable, info.refund, info.targetMode, state.phase, info.boost, boostCount(state, t)].join("|");
     if (key === ui.lastPanel) { updateLog(ui, info.log); return; }
     ui.lastPanel = key;
     p.innerHTML = "";
@@ -248,14 +323,16 @@
     p.appendChild(head);
 
     var stats = el("dl", "panel-stats");
-    [["Range", info.range], ["Damage", info.damage], ["Reload", info.reload + "s"], ["Raiders", info.hitsRaiders ? "Yes" : "No"]].forEach(function (row) {
-      if (row[1] === undefined || row[1] === "undefineds") return;
-      stats.appendChild(el("dt", "", row[0])); stats.appendChild(el("dd", "", String(row[1])));
+    info.stats.forEach(function (row) {
+      stats.appendChild(el("dt", "", row[0])); stats.appendChild(el("dd", "", row[1]));
     });
     p.appendChild(stats);
     if (info.blurb) p.appendChild(el("p", "blurb", info.blurb));
 
     // Ship's Log: this battery's record, refreshed every frame by updateLog.
+    ui.logEls = null;
+    if (info.stats.some(function (r) { return r[0] === "Boost"; })) logBoosted(ui, p, state, t);
+    else {
     p.appendChild(el("div", "panel-label", "Ship's Log"));
     var log = el("dl", "ships-log");
     ui.logEls = {};
@@ -266,15 +343,25 @@
     p.appendChild(log);
     ui.lastLog = "";
     updateLog(ui, info.log);
+    }
 
-    p.appendChild(el("div", "panel-label", "Aim at"));
-    var modes = el("div", "modes");
-    info.modes.forEach(function (m) {
-      var b = el("button", "mode" + (m === info.targetMode ? " active" : ""), MODE_LABELS[m] || m);
-      b.addEventListener("click", function () { C.setTargetMode(state, t, m); ui.lastPanel = ""; });
-      modes.appendChild(b);
-    });
-    p.appendChild(modes);
+    if (info.modes.length) {
+      p.appendChild(el("div", "panel-label", "Aim at"));
+      var modes = el("div", "modes");
+      info.modes.forEach(function (m) {
+        var b = el("button", "mode" + (m === info.targetMode ? " active" : ""), MODE_LABELS[m] || m);
+        b.title = MODE_TIPS[m] || "";
+        b.addEventListener("click", function () { C.setTargetMode(state, t, m); ui.lastPanel = ""; });
+        modes.appendChild(b);
+      });
+      p.appendChild(modes);
+    }
+    if (info.upgradable && info.upgradeChanges.length) {
+      var next = el("div", "upgrade-next");
+      next.appendChild(el("span", "panel-label", "Level " + (info.level + 1)));
+      next.appendChild(el("span", "", info.upgradeChanges.join(" · ")));
+      p.appendChild(next);
+    }
 
     var actions = el("div", "panel-actions");
     var ended = state.phase === "won" || state.phase === "lost";
@@ -297,6 +384,17 @@
     });
     actions.appendChild(sell);
     p.appendChild(actions);
+  }
+
+  // A semaphore's panel says how many batteries it is boosting.
+  function boostCount(state, t) {
+    if (typeof EE.game.boostLinks !== "function") return 0;
+    return EE.game.boostLinks(state).filter(function (l) { return l.from === t; }).length;
+  }
+  function logBoosted(ui, p, state, t) {
+    var n = boostCount(state, t);
+    p.appendChild(el("p", "boost-note", n ? "Boosting " + n + " batter" + (n === 1 ? "y" : "ies") + " in range." :
+      "No batteries in range yet. Build batteries inside its ring."));
   }
 
   // ---------- next wave ----------
@@ -375,6 +473,7 @@
     updateSignal(ui);
     renderPanel(ui);
     renderNextWave(ui);
+    updateTip(ui);
     if (performance.now() > ui.hintUntil) {
       var h = defaultHint(ui);
       if (h !== ui.hintText || ui.els.hint.classList.contains("warn")) {
@@ -387,8 +486,9 @@
     ui.view.buildType = null; ui.view.selectedId = null; ui.view.hover = null;
     ui.lastHud = ""; ui.lastPanel = ""; ui.lastPreview = ""; ui.hintUntil = 0;
     buildShop(ui);
+    restartTutorial(ui);
   }
 
-  var api = { createUI: createUI, update: update, reset: reset, pickBuild: pickBuild, cancel: cancel };
+  var api = { createUI: createUI, update: update, reset: reset, pickBuild: pickBuild, cancel: cancel, restartTutorial: restartTutorial };
   (window.EE = window.EE || {}).ui = api;
 })();
