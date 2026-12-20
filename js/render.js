@@ -717,7 +717,7 @@
           delete rd.shipAngles[e.enemyId];
           break;
         case "burst":
-          rd.effects.push({ kind: "burst", x: e.x, y: e.y, r: e.radius, age: 0, life: 0.45 });
+          rd.effects.push({ kind: "burst", x: e.x, y: e.y, r: e.radius, chain: e.towerType === "chainshot", age: 0, life: 0.45 });
           break;
         case "upgrade":
           rd.effects.push({ kind: "dust", x: e.x, y: e.y, age: 0, life: 0.5 });
@@ -727,9 +727,14 @@
           rd.effects.push({ kind: "dust", x: e.x, y: e.y, age: 0, life: 0.5 });
           break;
         case "waveStart":
-          if (e.boss) rd.texts.push({ text: "The enemy flagship is coming!", x: state.map.cols / 2, y: 1.6, age: 0, life: 3, big: true });
+          if (e.boss) { clearBanners(rd); rd.texts.push({ text: "The enemy flagship is coming!", x: state.map.cols / 2, y: 1.6, age: 0, life: 3, big: true }); }
+          break;
+        case "earlyWave":
+          clearBanners(rd);
+          rd.texts.push({ text: "Sent early! +£" + e.bonus, x: state.map.cols / 2, y: 1.2, age: 0, life: 2, big: true });
           break;
         case "waveCleared":
+          clearBanners(rd);
           rd.texts.push({ text: "Wave cleared! +£" + e.bonus, x: state.map.cols / 2, y: 1.2, age: 0, life: 2, big: true });
           break;
       }
@@ -767,7 +772,8 @@
           }
           break;
         case "burst":
-          g.fillStyle = "rgba(255,200,110," + (0.35 * (1 - t)) + ")";
+          // Chain shot leaves a pale whirl of torn rigging; carronade shot a hot flash.
+          g.fillStyle = f.chain ? "rgba(230,225,205," + (0.25 * (1 - t)) + ")" : "rgba(255,200,110," + (0.35 * (1 - t)) + ")";
           g.beginPath(); g.arc(x, y, f.r * TS * (0.4 + t * 0.6), 0, Math.PI * 2); g.fill();
           g.strokeStyle = "rgba(255,255,255," + (0.7 * (1 - t)) + ")"; g.lineWidth = 2;
           g.beginPath(); g.arc(x, y, f.r * TS * (0.5 + t * 0.5), 0, Math.PI * 2); g.stroke();
@@ -779,6 +785,9 @@
       }
     });
   }
+
+  // Only one big banner at a time, so quick waves don't stack their messages.
+  function clearBanners(rd) { rd.texts = rd.texts.filter(function (t) { return !t.big; }); }
 
   function drawWrecks(g, rd, dt, time) {
     rd.wrecks = rd.wrecks.filter(function (w) { w.age += dt; return w.age < w.life; });

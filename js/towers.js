@@ -16,7 +16,7 @@
       hitsRaiders: true, placement: "land",
       blurb: "Cheap and quick-firing muskets. One ship at a time. Can hit Raiders.",
       levels: [
-        { range: 2.5, reload: 0.6, damage: 7 },
+        { range: 2.5, reload: 0.65, damage: 7 },
         { range: 2.8, reload: 0.5, damage: 10, upgradeCost: 45 },
         { range: 3.1, reload: 0.4, damage: 14, upgradeCost: 80 }
       ]
@@ -34,11 +34,11 @@
     chainshot: {
       id: "chainshot", name: "Chain-shot Battery", key: "3", cost: 70, projectileSpeed: 10,
       hitsRaiders: false, placement: "land",
-      blurb: "Shreds sails so ships crawl. Little damage. Cannot hit Raiders.",
+      blurb: "Chain shot tangles the rigging of a ship and its neighbours so they crawl. Little damage. Cannot hit Raiders.",
       levels: [
-        { range: 2.5, reload: 1.2, damage: 3, slow: 0.55, slowTime: 2.0 },
-        { range: 2.8, reload: 1.05, damage: 5, slow: 0.45, slowTime: 2.5, upgradeCost: 55 },
-        { range: 3.1, reload: 0.9, damage: 7, slow: 0.35, slowTime: 3.0, upgradeCost: 95 }
+        { range: 2.5, reload: 1.2, damage: 3, slow: 0.5, slowTime: 2.2, splash: 0.5 },
+        { range: 2.8, reload: 1.05, damage: 5, slow: 0.42, slowTime: 2.6, splash: 0.6, upgradeCost: 55 },
+        { range: 3.1, reload: 0.9, damage: 7, slow: 0.34, slowTime: 3.0, splash: 0.7, upgradeCost: 95 }
       ]
     },
     longgun: {
@@ -46,19 +46,19 @@
       hitsRaiders: true, placement: "land",
       blurb: "Long range and heavy shot, but a slow reload. Can hit Raiders.",
       levels: [
-        { range: 4.5, reload: 2.6, damage: 45 },
-        { range: 5.0, reload: 2.3, damage: 65, upgradeCost: 100 },
-        { range: 5.6, reload: 2.0, damage: 95, upgradeCost: 170 }
+        { range: 4.0, reload: 2.6, damage: 45 },
+        { range: 4.4, reload: 2.3, damage: 65, upgradeCost: 100 },
+        { range: 4.9, reload: 2.0, damage: 95, upgradeCost: 170 }
       ]
     },
     victory: {
-      id: "victory", name: "HMS Victory", key: "5", cost: 350, projectileSpeed: 11,
+      id: "victory", name: "HMS Victory", key: "5", cost: 300, projectileSpeed: 11,
       hitsRaiders: true, placement: "water", unique: true, locked: true, broadside: true,
       blurb: "Nelson's flagship. Moored beside the channel, she fires broadsides to both sides at once. One per battle.",
       levels: [
-        { range: 3.0, reload: 2.4, damage: 40 },
-        { range: 3.3, reload: 2.1, damage: 58, upgradeCost: 220 },
-        { range: 3.6, reload: 1.8, damage: 80, upgradeCost: 320 }
+        { range: 3.2, reload: 2.2, damage: 60 },
+        { range: 3.5, reload: 2.0, damage: 85, upgradeCost: 220 },
+        { range: 3.8, reload: 1.8, damage: 120, upgradeCost: 320 }
       ]
     }
   };

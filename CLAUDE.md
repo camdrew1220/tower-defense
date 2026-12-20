@@ -5,6 +5,7 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 ## Run and test
 - Play: open `index.html` directly (file://). No server, no build step.
 - Test: `node --test tests/` (tests/index.js loads every `tests/*.test.js`; add new tests as `*.test.js`).
+- Balance: `node tests/bot.js` plays every battle with a headless player and several build plans; `tests/balance.test.js` guards the difficulty. Re-run it after changing ships, batteries or waves.
 - Browser check: Playwright is preinstalled in the cloud sandbox; load `file://.../index.html`, watch for console errors and page errors.
 
 ## Layout
@@ -18,7 +19,7 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 ## Conventions
 - Each file is an IIFE that exposes one api object as `window.EE.<name>` in the browser and `module.exports` in Node. Logic files get dependencies with `typeof module !== "undefined" ? require("./x.js") : window.EE.x`.
 - Game units are tiles, not pixels (1 = one tile; tile centre = col + 0.5). render.js multiplies by `TILE_SIZE` (48 px). The map is 20×12.
-- Logic never draws or plays sound. `game.update()` pushes events (`fire`, `hit`, `miss`, `burst`, `sunk`, `leak`, `build`, `upgrade`, `sell`, `signal`, `signalEnd`, `spawn`, `waveStart`, `waveCleared`, `victory`, `defeat`) into `state.events`; main.js hands them to render and audio, then clears them.
+- Logic never draws or plays sound. `game.update()` pushes events (`fire`, `hit`, `miss`, `burst`, `sunk`, `leak`, `build`, `upgrade`, `sell`, `signal`, `signalEnd`, `spawn`, `waveStart`, `earlyWave`, `waveCleared`, `victory`, `defeat`) into `state.events`; main.js hands them to render and audio, then clears them.
 - Game phases: `build` (between waves), `wave`, `won`, `lost`.
 - Fixed logic step of 1/60 s in main.js; speed-up runs more steps, pause runs none.
 - No frameworks, ES modules, fetch of local files, or external assets. Wrap localStorage in try/catch.

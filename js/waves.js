@@ -72,9 +72,9 @@
   // Ships toughen as a battle goes on: health is multiplied by
   // base * (1 + growth * waveIndex). Later battles start tougher and grow faster.
   var SCALING = {
-    nile: { base: 1.0, growth: 0.12 },
-    copenhagen: { base: 1.15, growth: 0.14 },
-    trafalgar: { base: 1.3, growth: 0.17 }
+    nile: { base: 1.0, growth: 0.16 },
+    copenhagen: { base: 1.05, growth: 0.17 },
+    trafalgar: { base: 1.25, growth: 0.29 }
   };
 
   var WAVES = {};
@@ -107,6 +107,11 @@
 
   function waveBonus(waveIndex) { return WAVE_BONUS_BASE + WAVE_BONUS_STEP * waveIndex; }
 
+  // Extra prize money for sending the next wave while ships of this one
+  // (waveIndex) are still sailing.
+  var EARLY_BONUS_BASE = 10, EARLY_BONUS_STEP = 3;
+  function earlyBonus(waveIndex) { return EARLY_BONUS_BASE + EARLY_BONUS_STEP * waveIndex; }
+
   // Ship counts by type, for showing what a wave holds.
   function waveSummary(wave) {
     var counts = {};
@@ -133,7 +138,7 @@
   }
 
   var api = { WAVES: WAVES, SCALING: SCALING, getWaves: getWaves, buildSchedule: buildSchedule,
-    waveBonus: waveBonus, waveSummary: waveSummary, wavePreview: wavePreview, hasBoss: hasBoss };
+    waveBonus: waveBonus, earlyBonus: earlyBonus, waveSummary: waveSummary, wavePreview: wavePreview, hasBoss: hasBoss };
   if (typeof window !== "undefined") (window.EE = window.EE || {}).waves = api;
   if (typeof module !== "undefined") module.exports = api;
 })();
