@@ -87,3 +87,7 @@ Newest at the bottom. Each entry: what was decided and why.
 8. **Fixes:** ships of the line now creak as they come on (audio used a wrong type id); only one big banner shows at a time; chart latitude and longitude labels moved inside the frame; chain-shot bursts draw as a pale whirl instead of the carronade's flash.
 9. **Sound levels checked by rendering every recipe offline in Chromium** (peak and loudness). The broadside was more than twice as loud as other guns and is now mixed lower; the creak was too quiet under the sinking splash and is louder; the bosun's whistle on every build was a little piercing and is softer.
 10. **Art left as it is apart from the fixes above.** Ships, water, coast, batteries and the parchment interface already share one palette and line weight; checked at 800, 1024, 1280 and 1440 px wide.
+
+## Raider look and route marker (2026-12-20)
+
+1. **Raiders get rust-red sails, a longer black pennant, and their shortcut is drawn as a faint dashed red line while any Raider is afloat.** In playtesting a Raider was taken for a Cutter leaving the channel: both are small ships with fore-and-aft sails, and the Raider's were white too. Logic was already right (only types with `raider: true` get `map.raiderPath`; a new test sails every ship type on every map to prove it), so the fix is visual.

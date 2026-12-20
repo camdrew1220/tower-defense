@@ -139,3 +139,26 @@ test("longboats spread across the channel", () => {
   assert.ok(lanes.size >= 5);
   assert.ok([...lanes].every((l) => Math.abs(+l) <= E.ENEMY_TYPES.longboat.lane + 1e-9));
 });
+
+test("only Raiders take the shortcut: every other ship follows the channel", () => {
+  for (const id of ["nile", "copenhagen", "trafalgar"]) {
+    const s = G.createGame(id);
+    s.waves = [{ groups: Object.keys(E.ENEMY_TYPES).map((type) => ({ type, count: 1, interval: 1, delay: 0 })), hpScale: 1 }];
+    G.startNextWave(s);
+    G.update(s, 1 / 60);
+    assert.strictEqual(s.enemies.length, Object.keys(E.ENEMY_TYPES).length);
+    for (const e of s.enemies) {
+      const expected = E.ENEMY_TYPES[e.type].raider ? s.map.raiderPath : s.map.path;
+      assert.strictEqual(e.path, expected, `${id}: ${e.type}`);
+    }
+    // Sail them all most of the way: non-raiders stay on channel tiles.
+    for (let t = 0; t < 30; t += 1 / 60) {
+      G.update(s, 1 / 60); s.events.length = 0; s.lives = 20;
+      for (const e of s.enemies) {
+        if (e.raider) continue;
+        const tile = M.tileAt(s.map, Math.floor(e.x), Math.floor(e.y));
+        assert.ok(tile === null || tile === M.TILE.CHANNEL || Math.abs(e.lane) > 0, `${id}: ${e.type} off the channel at ${e.x.toFixed(2)},${e.y.toFixed(2)}`);
+      }
+    }
+  }
+});
