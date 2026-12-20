@@ -112,6 +112,7 @@
       } else {
         acc = 0;
       }
+      if (EE.audio && EE.audio.tick) EE.audio.tick(app, dt); // music and ambience follow the screen
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
