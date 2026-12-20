@@ -17,7 +17,7 @@ Winning The Nile also unlocks **HMS Victory** for the later battles.
 Each battle's best result is saved in your browser as stars: ★★★ no lives lost, ★★ 10 or more lives left, ★ won.
 
 ## How to play
-- You start with **£150** prize money and **20 lives**.
+- You start with **£200** prize money and **20 lives**.
 - Pick a battery in the shop (or press `1`–`7`), then click a dotted tile beside the channel to build it. The pick stays until you press `Esc` or right-click, so you can build several.
 - Press **Start wave** (or `Enter`). The panel shows which ships the next wave brings; hover a ship for what it does.
 - Every ship sunk pays prize money and clearing a wave pays a bonus. Starting the next wave while ships are still sailing pays a bonus too.

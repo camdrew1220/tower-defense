@@ -59,8 +59,8 @@
   // base * (1 + growth * waveIndex). Later battles start tougher and grow faster.
   var SCALING = {
     nile: { base: 0.95, growth: 0.13 },
-    copenhagen: { base: 1.05, growth: 0.13 },
-    trafalgar: { base: 1.25, growth: 0.30 }
+    copenhagen: { base: 1.15, growth: 0.13 },
+    trafalgar: { base: 1.41, growth: 0.30 }
   };
 
   var WAVES = {};
