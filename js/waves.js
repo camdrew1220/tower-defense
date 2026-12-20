@@ -72,9 +72,9 @@
   // Ships toughen as a battle goes on: health is multiplied by
   // base * (1 + growth * waveIndex). Later battles start tougher and grow faster.
   var SCALING = {
-    nile: { base: 1.0, growth: 0.06 },
-    copenhagen: { base: 1.1, growth: 0.07 },
-    trafalgar: { base: 1.2, growth: 0.08 }
+    nile: { base: 1.0, growth: 0.12 },
+    copenhagen: { base: 1.15, growth: 0.14 },
+    trafalgar: { base: 1.3, growth: 0.17 }
   };
 
   var WAVES = {};

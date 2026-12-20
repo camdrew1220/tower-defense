@@ -144,15 +144,29 @@
     return true;
   }
 
-  // "Next wave: 5 Gunboats, 2 Cutters" data, [{ type, name, count }].
+  // "Next wave: 5 Gunboats, 2 Cutters" data, [{ type, name, count, flotillas, boss, note }],
+  // in the order the ships first appear.
   function wavePreview(state, enemiesApi, wavesApi) {
     if (state.waveIndex + 1 >= state.waves.length) return [];
-    var counts = wavesApi.waveSummary(state.waves[state.waveIndex + 1]);
-    return Object.keys(counts).map(function (k) {
-      var def = enemiesApi.ENEMY_TYPES[k] || { name: k };
-      return { type: k, name: def.name, count: counts[k] };
+    var wave = state.waves[state.waveIndex + 1];
+    var rows = wavesApi.wavePreview ? wavesApi.wavePreview(wave) : Object.keys(wavesApi.waveSummary(wave)).map(function (k) {
+      return { type: k, count: wavesApi.waveSummary(wave)[k], flotillas: 0 };
+    });
+    return rows.map(function (r) {
+      var def = enemiesApi.ENEMY_TYPES[r.type] || { name: r.type };
+      return { type: r.type, name: def.name, count: r.count, flotillas: r.flotillas || 0, boss: !!def.boss, note: SHIP_NOTES[r.type] || "" };
     });
   }
+
+  // What each ship does, for the next-wave preview's tooltips.
+  var SHIP_NOTES = {
+    gunboat: "Average speed and health.",
+    cutter: "Quick, but lightly built.",
+    liner: "Slow and very tough. Costs 2 lives if it slips past.",
+    longboat: "Tiny boats that row in packs.",
+    raider: "Cuts across the shallows instead of following the channel. Only Marines, Long-guns and HMS Victory can hit it.",
+    flagship: "The enemy flagship: a huge three-decker. Costs 5 lives if it slips past."
+  };
 
   var api = {
     keyAction: keyAction, battleList: battleList, battleOrder: battleOrder, nextBattleId: nextBattleId,
