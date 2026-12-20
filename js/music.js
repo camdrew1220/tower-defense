@@ -304,7 +304,11 @@
   // ---- Player ----
 
   function create(eng) {
-    return { eng: eng, ctx: eng.ctx, out: eng.bus.music, current: null, fading: [], intensity: 0 };
+    // A make-up gain so the band sits at a sensible level beside the guns.
+    var trim = eng.ctx.createGain();
+    trim.gain.setValueAtTime(2.2, 0);
+    trim.connect(eng.bus.music);
+    return { eng: eng, ctx: eng.ctx, out: trim, current: null, fading: [], intensity: 0 };
   }
 
   function stopPlayer(m, p, fade) {

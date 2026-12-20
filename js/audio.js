@@ -273,9 +273,9 @@
       var lfo = a.ctx.createOscillator();
       lfo.frequency.setValueAtTime(22, t);
       lfo.frequency.linearRampToValueAtTime(12, t + 0.7);
-      var depth = a.ctx.createGain(); depth.gain.setValueAtTime(0.06, t);
+      var depth = a.ctx.createGain(); depth.gain.setValueAtTime(0.1, t);
       lfo.connect(depth); depth.connect(g.gain);
-      g.gain.linearRampToValueAtTime(0.08, t + 0.1);
+      g.gain.linearRampToValueAtTime(0.14, t + 0.1);
       g.gain.linearRampToValueAtTime(0.0001, t + 0.75);
       o.connect(f); f.connect(g); g.connect(a.out);
       o.start(t); lfo.start(t); o.stop(t + 0.8); lfo.stop(t + 0.8);
@@ -288,9 +288,9 @@
     },
     sailRip: function (a, t) {
       // Canvas tearing: a rasping, falling band of noise.
-      var f = noise(a, t, 0.45, "bandpass", 3000, 2.5, 0.22, 0.01, 0.3);
+      var f = noise(a, t, 0.45, "bandpass", 3000, 2.5, 0.45, 0.01, 0.3);
       f.frequency.exponentialRampToValueAtTime(1200, t + 0.35);
-      crackle(a, t, 0.25, 6, 0.08);
+      crackle(a, t, 0.25, 6, 0.15);
     },
     splash: function (a, t) {
       var f = noise(a, t, 0.7, "bandpass", 1400, 1.2, 0.35, 0.02, 0.45);
@@ -377,9 +377,9 @@
     launch: function (a, t) {
       // A fireship slipping its moorings: timber creak and flames catching.
       creakAt(a, t, 0.6);
-      var f = noise(a, t + 0.15, 1.2, "bandpass", 500, 1, 0.25, 0.25, 0.8);
+      var f = noise(a, t + 0.15, 1.2, "bandpass", 500, 1, 0.5, 0.25, 0.8);
       f.frequency.exponentialRampToValueAtTime(1800, t + 0.9);
-      crackle(a, t + 0.2, 1, 10, 0.12);
+      crackle(a, t + 0.2, 1, 10, 0.22);
     },
     ram: function (a, t) {
       // A fireship crashing home: a heavy crunch and a whoosh of fire.
@@ -391,9 +391,9 @@
     },
     ignite: function (a, t) {
       // Flames catching hold: a rising roar with crackles.
-      var f = noise(a, t, 1.5, "bandpass", 300, 0.9, 0.3, 0.3, 1);
+      var f = noise(a, t, 1.5, "bandpass", 300, 0.9, 0.6, 0.3, 1);
       f.frequency.exponentialRampToValueAtTime(1600, t + 0.8);
-      crackle(a, t + 0.1, 1.2, 12, 0.11);
+      crackle(a, t + 0.1, 1.2, 12, 0.2);
     },
     fizzle: function (a, t) {
       // A fireship lost: burning timber hissing into the sea.
@@ -484,7 +484,10 @@
         if (M) a.music = M.create(a);
         if (A) a.ambience = A.create(a);
       }
-      if (a.ctx.state === "suspended" && a.ctx.resume) a.ctx.resume();
+      if (a.ctx.state === "suspended" && a.ctx.resume) {
+        var r = a.ctx.resume();
+        if (r && r.catch) r.catch(function () {});
+      }
       return true;
     } catch (err) { a.AudioCtor = null; a.ctx = null; return false; }
   }
