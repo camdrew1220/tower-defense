@@ -718,6 +718,7 @@
 
   function update(obj, enemy, dt, time) {
     var u = obj.userData, k = u.look;
+    uTime.value = time; // also set by frame(); here too so the title flyover's sails move
     if (u.heading === undefined) u.heading = enemy.angle;
     var diff = wrapAngle(enemy.angle - u.heading);
     u.heading = wrapAngle(u.heading + diff * Math.min(1, dt * 5));
