@@ -83,7 +83,9 @@
     if (!t) throw new Error("Unknown battery type: " + type);
     var tower = {
       id: id, type: type, col: col, row: row, x: col + 0.5, y: row + 0.5, level: 1,
-      cooldown: 0, angle: -Math.PI / 2, heading: 0, targetMode: "first", spent: t.cost
+      cooldown: 0, angle: -Math.PI / 2, heading: 0, targetMode: "first", spent: t.cost,
+      // Ship's Log: this battery's own battle record, shown in its panel.
+      log: { shots: 0, damage: 0, sunk: 0 }
     };
     applyLevel(tower);
     return tower;
