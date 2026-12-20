@@ -204,6 +204,14 @@
     return e;
   }
 
+  function updateLog(ui, log) {
+    if (!ui.logEls || !log) return;
+    var key = [log.sunk, log.damage, log.shots].join("|");
+    if (key === ui.lastLog) return;
+    ui.lastLog = key;
+    Object.keys(ui.logEls).forEach(function (k) { ui.logEls[k].textContent = String(log[k]); });
+  }
+
   function renderPanel(ui) {
     var state = ui.app.state;
     var t = ui.view.selectedId && state.towers.find(function (x) { return x.id === ui.view.selectedId; });
@@ -211,7 +219,7 @@
     if (!t) { if (ui.view.selectedId) ui.view.selectedId = null; p.hidden = true; ui.lastPanel = ""; return; }
     var info = C.towerInfo(state, t);
     var key = [t.id, info.level, info.upgradeCost, info.affordable, info.refund, info.targetMode, state.phase].join("|");
-    if (key === ui.lastPanel) return;
+    if (key === ui.lastPanel) { updateLog(ui, info.log); return; }
     ui.lastPanel = key;
     p.innerHTML = "";
     p.hidden = false;
@@ -238,6 +246,18 @@
     });
     p.appendChild(stats);
     if (info.blurb) p.appendChild(el("p", "blurb", info.blurb));
+
+    // Ship's Log: this battery's record, refreshed every frame by updateLog.
+    p.appendChild(el("div", "panel-label", "Ship's Log"));
+    var log = el("dl", "ships-log");
+    ui.logEls = {};
+    [["sunk", "Ships sunk"], ["damage", "Damage"], ["shots", "Shots fired"], ["perShot", "Per shot"]].forEach(function (row) {
+      log.appendChild(el("dt", "", row[1]));
+      ui.logEls[row[0]] = log.appendChild(el("dd", ""));
+    });
+    p.appendChild(log);
+    ui.lastLog = "";
+    updateLog(ui, info.log);
 
     p.appendChild(el("div", "panel-label", "Aim at"));
     var modes = el("div", "modes");

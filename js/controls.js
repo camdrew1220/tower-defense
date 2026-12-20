@@ -133,7 +133,17 @@
       refund: Math.floor((tower.spent || def.cost) * gameApi.SELL_REFUND),
       range: tower.range, damage: tower.damage, reload: tower.reload,
       hitsRaiders: def.hitsRaiders !== false, targetMode: tower.targetMode || "first",
-      modes: towersApi.TARGET_MODES
+      modes: towersApi.TARGET_MODES,
+      log: shipsLog(tower)
+    };
+  }
+
+  // The battery's battle record for the panel's "Ship's Log".
+  function shipsLog(tower) {
+    var l = tower.log || { shots: 0, damage: 0, sunk: 0 };
+    return {
+      sunk: l.sunk, damage: Math.round(l.damage), shots: l.shots,
+      perShot: l.shots > 0 ? Math.round(l.damage / l.shots) : 0
     };
   }
 
@@ -172,7 +182,7 @@
     keyAction: keyAction, battleList: battleList, battleOrder: battleOrder, nextBattleId: nextBattleId,
     starsFor: starsFor, getStars: getStars, isUnlocked: isUnlocked, recordResult: recordResult,
     gameOptions: gameOptions, signalStatus: signalStatus, isTypeLocked: isTypeLocked,
-    towerInfo: towerInfo, setTargetMode: setTargetMode, wavePreview: wavePreview,
+    towerInfo: towerInfo, shipsLog: shipsLog, setTargetMode: setTargetMode, wavePreview: wavePreview,
     _resetSession: function () { sessionResults = {}; }
   };
   if (!isNode) window.EE.controls = api;

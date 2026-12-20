@@ -91,3 +91,10 @@ Newest at the bottom. Each entry: what was decided and why.
 ## Raider look and route marker (2026-12-20)
 
 1. **Raiders get rust-red sails, a longer black pennant, and their shortcut is drawn as a faint dashed red line while any Raider is afloat.** In playtesting a Raider was taken for a Cutter leaving the channel: both are small ships with fore-and-aft sails, and the Raider's were white too. Logic was already right (only types with `raider: true` get `map.raiderPath`; a new test sails every ship type on every map to prove it), so the fix is visual.
+
+## Ship's Log: each battery's battle record (2026-12-20)
+
+1. **Track both damage and ships sunk, and call it the "Ship's Log".** Kills alone flatter the battery that lands the last shot and hide Chain-shot (little damage, few sinkings, big help). Damage shows the real work; sinkings are the satisfying number. Shots fired and damage per shot round it out. A ship's log is the period's own record of what a ship did, so the name fits.
+2. **Damage counts only hull actually knocked off** (after armour, never overkill), so the numbers add up to the ships' total health and a Long-gun finishing a weak boat isn't credited with 95.
+3. **A sinking is credited to the battery whose shot sank the ship**, including a splash hit. A shot still in flight from a sold battery is not counted anywhere.
+4. **The record lives on the battery (`tower.log`) and resets when it is sold**; it is not saved between battles. The panel's log values update in place each frame, so the rest of the panel (buttons) isn't rebuilt on every hit.

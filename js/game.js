@@ -223,8 +223,21 @@
 
   var SPLASH_FACTOR = 0.6; // ships beside the one aimed at take this share
 
+  function findTower(state, id) {
+    for (var i = 0; i < state.towers.length; i++) if (state.towers[i].id === id) return state.towers[i];
+    return null;
+  }
+
   function strike(state, p, enemy, amount) {
+    var hpBefore = enemy.hp;
     var sank = enemiesApi.damageEnemy(enemy, Math.round(amount));
+    // Credit the battery that fired (it may have been sold while the shot flew).
+    // Damage counts only the hull actually knocked off, not overkill.
+    var owner = findTower(state, p.towerId);
+    if (owner && owner.log) {
+      owner.log.damage += Math.max(0, hpBefore - enemy.hp);
+      if (sank) owner.log.sunk++;
+    }
     emit(state, "hit", { x: enemy.x, y: enemy.y, towerType: p.towerType, enemyId: enemy.id });
     if (p.slow > 0 && enemy.alive) {
       enemy.slowFactor = enemy.slowTimer > 0 ? Math.min(enemy.slowFactor, p.slow) : p.slow;
@@ -297,6 +310,7 @@
       var rate = state.signal.active > 0 ? SIGNAL_BOOST : 1;
       towersApi.updateTower(t, dt, state.enemies, rate).forEach(function (shot) {
         state.projectiles.push(shot);
+        if (t.log) t.log.shots++;
         emit(state, "fire", { towerId: t.id, towerType: t.type, x: t.x, y: t.y, angle: shot.angle, side: shot.side || 0, heading: t.heading });
       });
     });
