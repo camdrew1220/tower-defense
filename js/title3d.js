@@ -81,18 +81,42 @@
     "}"
   ].join("\n");
 
+  // Noise comes from a small tiling texture made once (noiseTexture), far
+  // cheaper per pixel than hashing several octaves in the shader.
   var NOISE_GLSL = [
-    "float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }",
-    "float vnoise(vec2 p) {",
-    "  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
-    "  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);",
-    "}",
-    "float fbm(vec2 p) {",
-    "  float v = 0.0, a = 0.5;",
-    "  for (int i = 0; i < OCTAVES; i++) { v += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }",
-    "  return v;",
-    "}"
+    "uniform sampler2D uNoise;",
+    "float fbm(vec2 p) { return texture2D(uNoise, p * 0.125).r; }"
   ].join("\n");
+
+  // Tiling fractal value noise, 8 cells across at the coarsest octave.
+  function noiseTexture() {
+    var N = 256, data = new Uint8Array(N * N * 4), field = new Float32Array(N * N);
+    var amp = 0.5, total = 0;
+    for (var o = 0; o < 5; o++) {
+      var cells = 8 << o, grid = new Float32Array(cells * cells), step = N / cells;
+      for (var gi = 0; gi < grid.length; gi++) { var h = Math.sin(gi * 127.1 + o * 311.7) * 43758.5453; grid[gi] = h - Math.floor(h); }
+      for (var y = 0; y < N; y++) {
+        for (var x = 0; x < N; x++) {
+          var fx = x / step, fy = y / step, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+          tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+          var x1 = (ix + 1) % cells, y1 = (iy + 1) % cells;
+          var a = grid[iy * cells + ix], b = grid[iy * cells + x1], c = grid[y1 * cells + ix], d = grid[y1 * cells + x1];
+          field[y * N + x] += amp * ((a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * ty);
+        }
+      }
+      total += amp; amp *= 0.5;
+    }
+    for (var i = 0; i < N * N; i++) {
+      var v = Math.round(field[i] / total * 255);
+      data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = v; data[i * 4 + 3] = 255;
+    }
+    var tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
+    return tex;
+  }
 
   var SKY_VERT = [
     "varying vec3 vDir;",
@@ -158,10 +182,10 @@
     "  vec2 sl = swellSlope(p);",
     // Small ripples only in the normals, faded out with distance (no shimmer).
     "  float near = 1.0 - smoothstep(5.0, 32.0, dist);",
-    "  vec2 r = ripple(p, vec2(0.80, 0.60), 6.3, 0.010, 7.8) + ripple(p, vec2(-0.45, 0.89), 9.1, 0.006, 9.4)",
-    "         + ripple(p, vec2(0.99, -0.12), 13.7, 0.0035, 11.6) + ripple(p, vec2(0.28, -0.96), 19.0, 0.0022, 13.7);",
+    "  vec2 r = ripple(p, vec2(0.80, 0.60), 6.3, 0.010, 7.8) + ripple(p, vec2(-0.45, 0.89), 9.1, 0.006, 9.4);",
     "  #ifndef LOW",
-    "  r += ripple(p, vec2(-0.85, -0.53), 27.0, 0.0014, 16.3) + ripple(p, vec2(0.6, 0.8), 37.0, 0.0009, 19.1);",
+    "  r += ripple(p, vec2(0.99, -0.12), 13.7, 0.0035, 11.6) + ripple(p, vec2(0.28, -0.96), 19.0, 0.0022, 13.7)",
+    "     + ripple(p, vec2(-0.85, -0.53), 27.0, 0.0014, 16.3) + ripple(p, vec2(0.6, 0.8), 37.0, 0.0009, 19.1);",
     "  #endif",
     "  sl += r * near;",
     "  vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y));",
@@ -181,11 +205,12 @@
     "  float fn = fbm(q * 2.2);",
     "  float foam = smoothstep(0.62, 0.9, crest) * smoothstep(0.5, 0.75, fn) * 0.6;",
     "  vec2 w = vWorld.xz;",
-    "  for (int i = 0; i < SHIPS; i++) {",
+    "  for (int i = 0; i < FOAM_SHIPS; i++) {",
     "    vec4 s = uShips[i];",
     "    if (s.z <= 0.0) continue;",
     "    vec2 lp = w - s.xy;",
     "    float hl = s.z * 0.5;",
+    "    if (lp.x > hl * 1.5 || lp.x < -hl - 16.0 || abs(lp.y) > s.w + 3.5) continue;", // nowhere near this ship
     // Hull ring: an ellipse just bigger than the hull, strongest at the bow.
     "    float e = length(vec2(lp.x / (hl * 1.05), lp.y / (s.w * 0.62)));",
     "    float bow = smoothstep(-0.2, 1.0, lp.x / hl);",
@@ -206,7 +231,11 @@
     "  col = mix(col, uFoam * sunLit, foam);",
     // Into the haze at the horizon: the sky's own colour in that direction.
     "  vec3 hor = normalize(vec3(-v.x, 0.0, -v.z));",
+    "  #ifdef LOW",
+    "  col = mix(col, uHaze, smoothstep(22.0, 95.0, dist));",
+    "  #else",
     "  col = mix(col, skyCol(hor), smoothstep(22.0, 95.0, dist));",
+    "  #endif",
     "  gl_FragColor = vec4(col, 1.0);",
     "  #include <tonemapping_fragment>",
     "  #include <colorspace_fragment>",
@@ -297,6 +326,9 @@
 
   function col(hex) { return new THREE.Color(hex); }
 
+  // Low quality: fewer ripples, foam round the two nearest ships only, plain haze.
+  function seaDefines(high, ships) { return high ? { SHIPS: ships, FOAM_SHIPS: ships } : { SHIPS: ships, FOAM_SHIPS: 2, LOW: 1 }; }
+
   function fakeShip(type, id, angle) {
     var def = (EE.enemies && EE.enemies.ENEMY_TYPES[type]) || {};
     return { id: id, type: type, x: 0, y: 0, angle: angle, hp: def.hp || 100, maxHp: def.hp || 100, raider: false };
@@ -364,12 +396,11 @@
       uSun: { value: sunDir }, uZenith: { value: col(COLORS.zenith) }, uMid: { value: col(COLORS.mid) },
       uHorizon: { value: col(COLORS.horizon) }, uHaze: { value: col(COLORS.haze) }, uGlow: { value: col(COLORS.glow) }
     };
-    var time = { value: 0 }, drift = { value: 0 };
+    var time = { value: 0 }, drift = { value: 0 }, noise = { value: noiseTexture() };
 
     var sky = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 24), new THREE.ShaderMaterial({
       vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false,
-      defines: { OCTAVES: high ? 5 : 3 },
-      uniforms: Object.assign({ uTime: time, uSunCol: { value: col(COLORS.sunCol) }, uCloudLit: { value: col(COLORS.cloudLit) }, uCloudShade: { value: col(COLORS.cloudShade) } }, skyU)
+      uniforms: Object.assign({ uTime: time, uNoise: noise, uSunCol: { value: col(COLORS.sunCol) }, uCloudLit: { value: col(COLORS.cloudLit) }, uCloudShade: { value: col(COLORS.cloudShade) } }, skyU)
     }));
     sky.renderOrder = -1;
     sky.frustumCulled = false;
@@ -381,9 +412,9 @@
     var seaMat = new THREE.ShaderMaterial({
       vertexShader: SEA_VERT.replace("WAVES_GLSL", waveGLSL()),
       fragmentShader: SEA_FRAG.replace("WAVES_GLSL", waveGLSL()),
-      defines: high ? { SHIPS: SHIPS, OCTAVES: 3 } : { SHIPS: SHIPS, OCTAVES: 2, LOW: 1 },
+      defines: seaDefines(high, SHIPS),
       uniforms: Object.assign({
-        uTime: time, uDrift: drift, uShips: { value: shipU },
+        uTime: time, uDrift: drift, uNoise: noise, uShips: { value: shipU },
         uDeep: { value: col(COLORS.deep) }, uScatter: { value: col(COLORS.scatter) },
         uSunCol: { value: col(COLORS.sunCol) }, uFoam: { value: col(COLORS.foam) }
       }, skyU)
@@ -509,7 +540,7 @@
       var delay = (s.kind === "victory" ? 0.07 : 0.1) * (sx < 0 ? guns - 1 - g : g) + rand(0, 0.04);
       var gx = s.x + u * s.len, gz = s.z + sx * s.beam * 0.55, gy = s.gunY + (s.kind === "victory" ? seaHeight(s.x, s.z, t.time) : 0);
       emit(t.flash, { x: gx, y: gy, z: gz + sx * 0.06, vx: 0, vy: 0, vz: sx * 0.6, age: -delay, life: 0.16, size0: 0.5, size1: 0.9, tone: 1.6, alpha: 1, spin: rand(0, 6) });
-      for (var k = 0; k < 3; k++) {
+      for (var k = 0; k < (t.quality === "high" ? 3 : 2); k++) {
         emit(t.smoke, {
           x: gx + rand(-0.05, 0.05), y: gy + rand(0, 0.05), z: gz, vx: rand(-0.1, 0.1), vy: rand(0.05, 0.18), vz: sx * rand(0.6, 1.6),
           drag: 1.4, age: -delay - k * 0.03, life: rand(9, 14), size0: 0.3, size1: rand(2.6, 4.2), tone: 0, alpha: 0.8, spin: rand(0, 6), spinV: rand(-0.15, 0.15), rise: 0.05
@@ -707,11 +738,8 @@
     t3.sea.geometry.dispose();
     t3.sea.geometry = warpedSea(high ? 256 : 128, 160);
     var sd = t3.sea.material.defines;
-    sd.OCTAVES = high ? 3 : 2;
-    if (high) delete sd.LOW; else sd.LOW = 1;
+    t3.sea.material.defines = seaDefines(high, sd.SHIPS);
     t3.sea.material.needsUpdate = true;
-    t3.sky.material.defines.OCTAVES = high ? 5 : 3;
-    t3.sky.material.needsUpdate = true;
     t3.w = 0; // resize on the next frame
   }
 
@@ -730,8 +758,7 @@
 
   var api = {
     start: start, stop: stop, setQuality: setQuality, renderAt: renderAt, seaHeight: seaHeight, WAVES: WAVES,
-    isRunning: function () { return !!(t3 && t3.raf); },
-    debug: function () { return t3; }
+    isRunning: function () { return !!(t3 && t3.raf); }
   };
   (window.EE = window.EE || {}).title3d = api;
 })();
