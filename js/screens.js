@@ -26,6 +26,43 @@
     el.innerHTML = html;
   }
 
+  // The title's hoist: cloth flags hanging from a sagging rope, drawn as SVG
+  // so they stay crisp at any size. Each flag sways on its own.
+  function buildTitleHoist(el) {
+    var n = +el.dataset.hoist || 14, W = 640, Hh = 64, sag = 16, fw = 30, fh = 22;
+    function ropeY(x) { var u = x / W; return 8 + sag * 4 * u * (1 - u); }
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + Hh + '" preserveAspectRatio="xMidYMin meet" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs>' +
+      '<clipPath id="hoist-cloth"><path d="M0 0H' + fw + 'C' + (fw - 1.5) + ' 6 ' + (fw + 1.2) + ' 13 ' + (fw - 0.6) + ' ' + fh + 'C' + (fw * 0.66) + ' ' + (fh + 1.8) + ' ' + (fw * 0.33) + ' ' + (fh - 1.6) + ' 0 ' + (fh + 0.6) + 'Z"/></clipPath>' +
+      '<linearGradient id="hoist-folds" x1="0" x2="1" y1="0" y2="0.25">' +
+      '<stop offset="0" stop-color="#fff" stop-opacity="0.22"/><stop offset="0.22" stop-color="#000" stop-opacity="0.18"/>' +
+      '<stop offset="0.48" stop-color="#fff" stop-opacity="0.16"/><stop offset="0.72" stop-color="#000" stop-opacity="0.22"/>' +
+      '<stop offset="1" stop-color="#fff" stop-opacity="0.1"/></linearGradient>' +
+      '<linearGradient id="hoist-shade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fff2cc" stop-opacity="0.18"/><stop offset="1" stop-color="#000" stop-opacity="0.3"/></linearGradient>' +
+      '</defs>';
+    // The rope: a dark core with a lighter twist laid over it.
+    var d = "M0 " + ropeY(0);
+    for (var x = 16; x <= W; x += 16) d += " L" + x + " " + ropeY(x).toFixed(2);
+    svg += '<path d="' + d + '" fill="none" stroke="#2a1d10" stroke-width="2.6" stroke-linecap="round"/>';
+    svg += '<path d="' + d + '" fill="none" stroke="#c9a978" stroke-width="1.3" stroke-dasharray="2.4 2.2" stroke-opacity="0.75"/>';
+    for (var i = 0; i < n; i++) {
+      var f = FLAG_STYLES[(i * 4 + 3) % FLAG_STYLES.length], a = f[0], b = f[1];
+      var cx = W * (i + 0.5) / n, top = ropeY(cx) + 1, x0 = cx - fw / 2;
+      var p = "";
+      if (f[2] === "cross") p = '<rect x="' + (fw * 0.38) + '" width="' + (fw * 0.24) + '" height="' + fh + '" fill="' + b + '"/><rect y="' + (fh * 0.37) + '" width="' + fw + '" height="' + (fh * 0.26) + '" fill="' + b + '"/>';
+      else if (f[2] === "border") p = '<rect width="' + fw + '" height="' + fh + '" fill="' + b + '"/><rect x="' + (fw * 0.22) + '" y="' + (fh * 0.24) + '" width="' + (fw * 0.56) + '" height="' + (fh * 0.52) + '" fill="' + a + '"/>';
+      else if (f[2] === "diag") p = '<path d="M' + fw + ' 0V' + fh + 'H0Z" fill="' + b + '"/>';
+      else if (f[2] === "quarter") p = '<rect x="' + (fw / 2) + '" width="' + (fw / 2) + '" height="' + (fh / 2) + '" fill="' + b + '"/><rect y="' + (fh / 2) + '" width="' + (fw / 2) + '" height="' + (fh / 2 + 2) + '" fill="' + b + '"/>';
+      else p = '<rect x="' + (fw * 0.34) + '" width="' + (fw * 0.32) + '" height="' + (fh + 2) + '" fill="' + b + '"/>';
+      svg += '<g transform="translate(' + x0.toFixed(1) + ' ' + top.toFixed(1) + ')"><g class="hoist-flag" style="animation-delay:' + (-(i * 0.37) % 3).toFixed(2) + 's;animation-duration:' + (2.6 + (i % 4) * 0.35).toFixed(2) + 's">' +
+        '<g clip-path="url(#hoist-cloth)"><rect width="' + fw + '" height="' + (fh + 2) + '" fill="' + a + '"/>' + p +
+        '<rect width="' + fw + '" height="' + (fh + 2) + '" fill="url(#hoist-folds)"/><rect width="' + fw + '" height="' + (fh + 2) + '" fill="url(#hoist-shade)"/></g>' +
+        '<line x1="3" y1="-1.5" x2="3" y2="1" stroke="#2a1d10" stroke-width="1.2"/><line x1="' + (fw - 3) + '" y1="-1.5" x2="' + (fw - 3) + '" y2="1" stroke="#2a1d10" stroke-width="1.2"/>' +
+        '</g></g>';
+    }
+    el.innerHTML = svg + "</svg>";
+  }
+
   // ---------- sea chart ----------
 
   // Rough coastlines in [longitude, latitude], enough to read as Europe.
@@ -337,6 +374,7 @@
     document.querySelectorAll(".flag-line[data-flags]").forEach(function (el) {
       fillFlags(el, Math.min(14, el.dataset.flags.length));
     });
+    document.querySelectorAll(".title-hoist[data-hoist]").forEach(buildTitleHoist);
 
     document.addEventListener("click", function (ev) {
       var btn = ev.target.closest("[data-action], [data-battle], [data-sandbox]");

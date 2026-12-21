@@ -12,21 +12,23 @@
     <!-- Title screen -->
     <section id="screen-title" class="screen">
       <canvas id="title3d" aria-hidden="true"></canvas>
-      <div class="title-vignette" aria-hidden="true"></div>
+      <div class="title-shade" aria-hidden="true"></div>
       <header class="title-hero">
-        <div class="flag-line hoist" data-flags="ENGLANDEXPECTS"></div>
-        <h1 class="title">England Expects</h1>
-        <p class="subtitle">A tower defence of the age of sail, 1798&ndash;1805</p>
+        <div class="title-hoist" data-hoist="14" aria-hidden="true"></div>
+        <h1 class="title"><span class="title-line">England</span> <span class="title-line">Expects</span></h1>
+        <p class="subtitle"><span class="subtitle-rule" aria-hidden="true"></span>A tower defence of the age of sail<span class="subtitle-dot" aria-hidden="true">&middot;</span>1798&ndash;1805</p>
       </header>
-      <nav class="title-card parchment" aria-label="Main menu">
-        <p class="title-quote">&ldquo;England expects that every man will do his duty.&rdquo;</p>
-        <div class="menu-buttons column">
-          <button class="brass big" data-action="to-select">Set Sail</button>
-          <button class="brass" data-action="title-sandbox" title="Try every battery and upgrade freely">Sandbox</button>
-          <button class="brass" data-action="to-settings">Settings</button>
+      <nav class="title-menu" aria-label="Main menu">
+        <button class="menu-primary" data-action="to-select"><span class="menu-label">Set Sail</span></button>
+        <div class="menu-secondary-row">
+          <button class="menu-secondary" data-action="title-sandbox" title="Try every battery and upgrade freely">Sandbox</button>
+          <button class="menu-secondary" data-action="to-settings">Settings</button>
         </div>
+        <blockquote class="title-quote">
+          <p>&ldquo;England expects that every man will do his duty.&rdquo;</p>
+          <cite>Vice-Admiral Lord Nelson &middot; 21 October 1805</cite>
+        </blockquote>
       </nav>
-      <p class="small-print">Click a battery in the shop, then a tile beside the channel. Scroll to zoom, right-drag to turn the view. Space pauses, 1&ndash;7 pick a battery, S raises the signal, R resets the view.</p>
     </section>
 
     <!-- Battle select, drawn as a sea chart -->
@@ -80,6 +82,13 @@
         <div id="canvas-wrap">
           <canvas id="game3d" class="battle-canvas" hidden></canvas>
           <canvas id="game" class="battle-canvas" width="960" height="576"></canvas>
+
+          <!-- How to play: shown as a battle opens, until the first wave or until closed -->
+          <div id="controls-tip" class="parchment" role="note" hidden>
+            <button type="button" class="controls-tip-close" aria-label="Close">&times;</button>
+            <p>Click a battery in the shop, then a tile beside the channel. Scroll to zoom, right-drag to turn the view. Space pauses, 1&ndash;7 pick a battery, S raises the signal, R resets the view.</p>
+            <label><input type="checkbox" class="controls-tip-never"> Don&rsquo;t show again</label>
+          </div>
 
           <!-- Pause, settings, victory and defeat all show here, over the battle -->
           <div id="overlay" hidden>
@@ -175,6 +184,7 @@
   <script src="js/route3d.js"></script>
   <script src="js/render3d.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/titlemodels3d.js"></script>
   <script src="js/title3d.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/music.js"></script>

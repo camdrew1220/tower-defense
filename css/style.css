@@ -98,56 +98,166 @@ button:focus-visible { outline: 2px solid var(--flag-yellow); outline-offset: 2p
 /* ---------- title screen ---------- */
 
 .screen { min-height: calc(100vh - 24px); }
-/* The whole window: the 3D scene behind, a big brass title over the sky,
-   the menu on a parchment card at the lower left. Without WebGL a painted
-   sunset stands in for the scene. */
+/* The whole window: the painted 3D scene behind, the title and the menu in
+   a column on the left over a dusk of navy. Everything here is scoped to
+   #screen-title so the battle's look is untouched. Without WebGL a painted
+   storm sunset stands in for the scene. */
 #screen-title {
+  --t-ivory: #f2e8d2;
+  --t-ivory-soft: rgba(242, 232, 210, 0.72);
+  --t-gold: #d8b468;
+  --t-gold-bright: #f3d792;
+  --t-gold-deep: #8d6526;
+  --t-serif: "Baskerville", "Big Caslon", "Hoefler Text", "Libre Baskerville", "Baskerville Old Face", "Palatino Linotype", "Palatino", "Book Antiqua", Georgia, serif;
   position: fixed; inset: 0; min-height: 0; overflow: hidden;
+  font-family: var(--t-serif);
   background:
-    radial-gradient(ellipse 60% 22% at 30% 52%, rgba(255, 214, 150, 0.85), transparent 70%),
-    linear-gradient(180deg, #2a4a7c 0%, #8aa7c4 34%, #f4c48a 52%, #1c4a66 53%, #0b2a44 100%);
+    radial-gradient(ellipse 30% 14% at 40% 54%, rgba(255, 196, 120, 0.9), transparent 70%),
+    radial-gradient(ellipse 80% 30% at 40% 56%, rgba(214, 130, 60, 0.55), transparent 75%),
+    linear-gradient(180deg, #0c1220 0%, #262a36 30%, #6a5548 50%, #b8804a 56%, #1a2a3c 57%, #08121e 100%);
 }
-.title-vignette {
+#title3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+
+/* A navy dusk behind the left column, so the type reads over the sea and sky. */
+.title-shade {
   position: absolute; inset: 0; pointer-events: none; z-index: 1;
   background:
-    linear-gradient(180deg, rgba(8, 14, 28, 0.55) 0%, rgba(8, 14, 28, 0) 32%),
-    linear-gradient(0deg, rgba(8, 12, 20, 0.55) 0%, rgba(8, 12, 20, 0) 30%),
-    radial-gradient(ellipse 120% 100% at 50% 45%, transparent 55%, rgba(5, 8, 16, 0.55) 100%);
+    linear-gradient(90deg, rgba(5, 10, 21, 0.82) 0%, rgba(5, 10, 21, 0.62) 22%, rgba(5, 10, 21, 0.25) 38%, rgba(5, 10, 21, 0) 52%),
+    linear-gradient(180deg, rgba(4, 8, 18, 0.45) 0%, rgba(4, 8, 18, 0) 22%),
+    linear-gradient(0deg, rgba(4, 8, 16, 0.5) 0%, rgba(4, 8, 16, 0) 22%);
 }
-.title-hero { position: absolute; top: 5vh; left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; }
+
+.title-hero {
+  position: absolute; z-index: 2; pointer-events: none;
+  left: clamp(28px, 6vw, 110px); top: clamp(22px, 7vh, 90px); width: max-content; max-width: 46vw;
+}
+.title-hoist { width: 100%; margin: 0 0 clamp(6px, 1.6vh, 16px) -2%; }
+.title-hoist svg { display: block; width: 104%; height: auto; overflow: visible; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.5)); }
+.hoist-flag { transform-box: fill-box; transform-origin: 50% 0; animation: hoist-sway 3s ease-in-out infinite alternate; }
+@keyframes hoist-sway {
+  0% { transform: rotate(-4deg) skewX(-3deg) scaleX(0.97); }
+  50% { transform: rotate(1deg) skewX(1deg) scaleX(1); }
+  100% { transform: rotate(4deg) skewX(3deg) scaleX(0.96); }
+}
+
 #screen-title .title {
-  margin: 4px 0 0; font-size: clamp(52px, 8.6vw, 124px); line-height: 1.02; letter-spacing: 3px;
-  color: #e9c76e; /* shown where background-clip isn't supported */
-  background: linear-gradient(180deg, #fff6d2 0%, #f1d27c 32%, #c89a3a 52%, #8a6420 60%, #e8c56a 82%, #fff0c0 100%);
+  margin: 0; font-family: var(--t-serif); font-weight: 400; font-variant: normal;
+  font-size: clamp(50px, min(7.4vw, 12.5vh), 118px); line-height: 0.9; letter-spacing: 0.055em; text-transform: uppercase;
+  color: var(--t-gold); /* shown where background-clip isn't supported */
+  background: linear-gradient(176deg, #fbf0c8 0%, #ecd08a 24%, #c99b48 47%, #9c7230 55%, #c9a256 68%, #efd796 88%, #f8e7b4 100%);
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 0 #3a2508) drop-shadow(0 4px 0 #1f1404) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 1px 0 rgba(58, 36, 10, 0.95)) drop-shadow(0 2px 1px rgba(20, 12, 4, 0.6)) drop-shadow(0 8px 22px rgba(0, 0, 0, 0.55));
 }
+#screen-title .title { display: inline-block; padding-right: 0.08em; }
+#screen-title .title-line { display: block; }
+#screen-title .title-line + .title-line { margin-left: 0.42em; }
 #screen-title .subtitle {
-  margin: 10px 0 0; font-style: italic; font-size: clamp(16px, 1.7vw, 22px); letter-spacing: 1px;
-  color: #f6e8c8; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8), 0 0 12px rgba(0, 0, 0, 0.5);
+  display: flex; align-items: center; gap: 12px; margin: clamp(10px, 2vh, 20px) 0 0;
+  font-family: var(--t-serif); font-style: italic; font-size: clamp(15px, 1.35vw, 20px); letter-spacing: 0.04em;
+  color: var(--t-ivory-soft); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
-.flag-line.hoist { border-top-color: rgba(246, 232, 200, 0.75); width: min(620px, 80vw); margin: 0 auto 10px; gap: 7px; padding-top: 14px; }
-.flag-line.hoist .flag { width: 30px; height: 22px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45); }
-.flag-line.hoist .flag::before { top: -14px; height: 14px; background: rgba(246, 232, 200, 0.75); }
-#screen-title .title-card {
-  position: absolute; left: max(4vw, 24px); bottom: 13vh; z-index: 2; width: 300px; padding: 20px 26px 22px; text-align: center;
-  background-color: rgba(239, 224, 187, 0.94);
-  box-shadow: inset 0 0 22px rgba(120, 85, 30, 0.38), 0 0 0 1px rgba(255, 230, 160, 0.25), 0 14px 36px rgba(0, 0, 0, 0.55);
+.subtitle-rule { flex: 0 0 auto; width: clamp(28px, 4vw, 56px); height: 1px; background: linear-gradient(90deg, rgba(216, 180, 104, 0), var(--t-gold)); }
+.subtitle-dot { color: var(--t-gold); font-style: normal; }
+
+/* The menu: no card, ivory and gold type on the dusk, fine brass rules. */
+.title-menu {
+  position: absolute; z-index: 2; left: clamp(28px, 6vw, 110px); bottom: clamp(26px, 9vh, 110px);
+  width: min(420px, 36vw); display: flex; flex-direction: column; align-items: flex-start;
 }
-#screen-title .title-card .menu-buttons { gap: 12px; margin-top: 16px; }
-#screen-title .title-card button.brass { font-size: 18px; padding: 9px 18px; }
-#screen-title .title-card button.brass.big { font-size: 26px; padding: 13px 18px; letter-spacing: 1px; }
-.title-quote { margin: 0; font-size: 17px; font-style: italic; line-height: 1.35; padding: 0 0 12px; border-bottom: 1px solid var(--brass-dark); }
-#screen-title .small-print {
-  position: absolute; left: 0; right: 0; bottom: 12px; z-index: 2; margin: 0 auto; max-width: 760px; padding: 0 16px;
-  text-align: center; font-size: 13px; color: rgba(246, 232, 200, 0.8); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+.title-menu button { font-family: var(--t-serif); cursor: pointer; background: none; border: none; padding: 0; color: var(--t-ivory); }
+.title-menu button:focus-visible { outline: 1px solid var(--t-gold-bright); outline-offset: 6px; }
+.menu-primary {
+  position: relative; display: flex; align-items: center; width: 100%;
+  padding: 14px 22px 15px !important; font-size: clamp(26px, 2.5vw, 34px); letter-spacing: 0.16em; text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  background: linear-gradient(90deg, rgba(216, 180, 104, 0.2), rgba(216, 180, 104, 0.05) 70%, rgba(216, 180, 104, 0)) !important;
+  border-top: 1px solid rgba(216, 180, 104, 0.85) !important; border-bottom: 1px solid rgba(216, 180, 104, 0.85) !important;
+  transition: background 0.35s ease, color 0.35s ease, letter-spacing 0.35s ease, box-shadow 0.35s ease;
 }
-@media (max-width: 900px), (max-height: 560px) {
-  #screen-title .title-card { left: 50%; transform: translateX(-50%); bottom: 54px; width: min(300px, 86vw); padding: 14px 18px 16px; }
+/* Brass corner studs and a chevron that slides in on hover. */
+.menu-primary::before, .menu-primary::after {
+  content: ""; position: absolute; left: -4px; width: 7px; height: 7px; transform: rotate(45deg);
+  background: var(--t-gold); box-shadow: 0 0 6px rgba(243, 215, 146, 0.6);
+}
+.menu-primary::before { top: -4px; }
+.menu-primary::after { bottom: -4px; }
+.menu-primary .menu-label { position: relative; transition: transform 0.35s ease; }
+.menu-primary .menu-label::after {
+  content: "\203A"; position: absolute; left: 100%; margin-left: 0.5em; color: var(--t-gold-bright);
+  opacity: 0; transform: translateX(-8px); transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.menu-primary:hover, .menu-primary:focus-visible {
+  color: var(--t-gold-bright);
+  background: linear-gradient(90deg, rgba(216, 180, 104, 0.34), rgba(216, 180, 104, 0.1) 75%, rgba(216, 180, 104, 0)) !important;
+  box-shadow: 0 0 28px rgba(216, 160, 70, 0.18), inset 0 0 18px rgba(255, 220, 150, 0.08);
+}
+.menu-primary:hover .menu-label, .menu-primary:focus-visible .menu-label { transform: translateX(6px); }
+.menu-primary:hover .menu-label::after, .menu-primary:focus-visible .menu-label::after { opacity: 1; transform: translateX(0); }
+.menu-primary:active .menu-label { transform: translateX(8px); }
+
+.menu-secondary-row { display: flex; gap: clamp(22px, 2.6vw, 38px); margin: 16px 0 0 22px; }
+.menu-secondary {
+  position: relative; font-size: clamp(17px, 1.35vw, 20px); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--t-ivory-soft) !important; padding: 4px 0 !important; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  transition: color 0.3s ease;
+}
+.menu-secondary::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--t-gold-bright);
+  transform: scaleX(0); transform-origin: left center; transition: transform 0.35s ease;
+}
+.menu-secondary:hover, .menu-secondary:focus-visible { color: var(--t-gold-bright) !important; }
+.menu-secondary:hover::after, .menu-secondary:focus-visible::after { transform: scaleX(1); }
+
+.title-quote {
+  margin: clamp(20px, 4vh, 40px) 0 0 22px; padding: 0 0 0 16px; border-left: 1px solid rgba(216, 180, 104, 0.55);
+  max-width: 400px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.title-quote p { margin: 0; text-wrap: balance; font-family: var(--t-serif); font-style: italic; font-size: clamp(15px, 1.2vw, 18px); line-height: 1.4; color: var(--t-ivory-soft); }
+.title-quote cite {
+  display: block; margin-top: 6px; font-style: normal; font-size: 11px; letter-spacing: 0.14em; white-space: nowrap; text-transform: uppercase; color: rgba(216, 180, 104, 0.85);
+}
+
+/* Narrow or short windows: title at the top, menu at the bottom, centred. */
+@media (max-width: 900px), (max-aspect-ratio: 5/4) {
+  .title-shade {
+    background:
+      linear-gradient(180deg, rgba(4, 8, 18, 0.7) 0%, rgba(4, 8, 18, 0.2) 30%, rgba(4, 8, 18, 0) 45%),
+      linear-gradient(0deg, rgba(4, 8, 16, 0.88) 0%, rgba(4, 8, 16, 0.55) 30%, rgba(4, 8, 16, 0) 52%);
+  }
+  .title-hero { left: 50%; transform: translateX(-50%); width: min(520px, 88vw); text-align: center; }
+  .title-hoist { margin-left: 0; }
+  #screen-title .title { font-size: clamp(40px, 11vw, 84px); }
+  #screen-title .title-line { display: inline; }
+  #screen-title .title-line + .title-line { margin-left: 0; }
+  #screen-title .subtitle { justify-content: center; }
+  .subtitle-rule { display: none; }
+  .title-menu { left: 50%; transform: translateX(-50%); width: min(340px, 84vw); align-items: stretch; text-align: center; }
+  .menu-primary { justify-content: center; }
+  .menu-secondary-row { justify-content: center; margin-left: 0; }
+  .title-quote { margin-left: 0; border-left: none; padding: 0; text-align: center; }
+}
+@media (max-height: 620px) {
   .title-quote { display: none; }
-  #screen-title .title-card .menu-buttons { margin-top: 0; }
+  .title-hero { top: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hoist-flag { animation: none; }
 }
 .small-print { font-size: 13px; color: var(--ink-soft); margin: 16px 0 0; }
+
+/* How to play, shown as a battle opens (moved here from the title). */
+#controls-tip {
+  position: absolute; left: 12px; bottom: 12px; z-index: 6; max-width: min(430px, 70%);
+  padding: 10px 30px 8px 14px; font-size: 13.5px; line-height: 1.4;
+  animation: tipin 0.35s ease-out;
+}
+#controls-tip p { margin: 0 0 4px; }
+#controls-tip label { font-size: 12px; color: var(--ink-soft); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.controls-tip-close {
+  position: absolute; top: 3px; right: 6px; border: none; background: none; cursor: pointer;
+  font: bold 18px Georgia, serif; color: var(--ink-soft); line-height: 1; padding: 2px 4px;
+}
+.controls-tip-close:hover { color: var(--ink); }
 
 /* ---------- battle select: sea chart ---------- */
 
@@ -410,8 +520,6 @@ button.signal.active .signal-flags i { animation: flutter 0.8s ease-in-out infin
 .seg-btn:disabled { opacity: 0.5; cursor: default; }
 button.brass.small { font-size: 13px; padding: 4px 10px; }
 
-/* Title flyover behind the menu */
-#title3d { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
 
 /* ---------- sandbox ---------- */
 #sandbox-pick {
