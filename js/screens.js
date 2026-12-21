@@ -62,6 +62,7 @@
 
   function audio() { return EE.audio || null; }
 
+  var CHANNEL_ICONS = { master: "bell", music: "lyre", sfx: "cannon", ambience: "surf" };
   var CHANNEL_LABELS = { master: "Master", music: "Music", sfx: "Sound effects", ambience: "Ambience" };
 
   function channels() {
@@ -75,12 +76,14 @@
     box.innerHTML = "";
     channels().forEach(function (ch) {
       var row = document.createElement("label");
-      row.className = "setting";
-      row.innerHTML = '<span></span><input type="range" min="0" max="100" step="1"><output></output>';
-      row.firstChild.textContent = channels().length > 1 ? (CHANNEL_LABELS[ch] || ch) : "Volume";
+      row.className = "set-row slider-row";
+      row.innerHTML = EE.hudart.icon(CHANNEL_ICONS[ch] || "bell") +
+        '<span class="set-label"></span><input type="range" class="slider" min="0" max="100" step="1"><output></output>';
+      var label = channels().length > 1 ? (CHANNEL_LABELS[ch] || ch) : "Volume";
+      row.querySelector(".set-label").textContent = label;
       var input = row.querySelector("input");
       input.dataset.channel = ch;
-      input.setAttribute("aria-label", row.firstChild.textContent + " volume");
+      input.setAttribute("aria-label", label + " volume");
       input.addEventListener("input", function () {
         var a = audio(), v = Number(this.value) / 100;
         if (a && a.setVolume) a.setVolume(v, ch === "master" ? undefined : ch);
@@ -98,11 +101,13 @@
       var v = a && a.getVolume ? a.getVolume(ch === "master" ? undefined : ch) : 0.7;
       if (typeof v !== "number" || isNaN(v)) v = 0.7;
       input.value = Math.round(v * 100);
+      input.style.setProperty("--v", v); // how far the gold runs
       input.nextElementSibling.textContent = Math.round(v * 100) + "%";
       input.disabled = !a;
     });
     mute.checked = !!(a && a.isMuted && a.isMuted());
     mute.disabled = !a;
+    $("set-volumes").classList.toggle("muted", mute.checked);
     $("set-note").textContent = a ? "Settings are saved for next time." : "Sound is not fitted to this ship yet.";
     var mb = $("btn-mute");
     if (mb) { mb.classList.toggle("off", !!(a && a.isMuted && a.isMuted())); mb.disabled = !a; }
@@ -114,6 +119,7 @@
       var on = b.dataset.quality === q;
       b.classList.toggle("active", on);
       b.setAttribute("aria-checked", on ? "true" : "false");
+      b.tabIndex = on ? 0 : -1; // one stop for Tab; the arrows move between them
       b.disabled = !has3d;
     });
     $("set-quality-note").textContent = has3d
@@ -165,11 +171,12 @@
     var phase = app.state && app.state.phase;
     var ended = phase === "won" || phase === "lost";
     var show = app.screen === "game" && (ended || app.paused);
-    $("overlay").hidden = !show;
-    $("pause-menu").hidden = !(show && !ended);
-    $("end-card").hidden = !(show && ended);
-    if (show && !ended) $("pause-where").textContent = ((EE.map.BATTLES[app.battleId] || {}).name || "") + (app.sandbox ? " \u00b7 Sandbox" : " \u00b7 " + placeAndYear(app.battleId));
-    if (show && ended) renderEnd(app);
+    EE.modal.fade($("overlay"), show, app.screen !== "game");
+    if (!show) return; // the card keeps its words while it fades
+    $("pause-menu").hidden = ended;
+    $("end-card").hidden = !ended;
+    if (!ended) $("pause-where").textContent = ((EE.map.BATTLES[app.battleId] || {}).name || "") + (app.sandbox ? " \u00b7 Sandbox" : " \u00b7 " + placeAndYear(app.battleId));
+    if (ended) renderEnd(app);
   }
 
   // ---------- switching screens ----------
@@ -179,7 +186,8 @@
     ["title", "select", "game"].forEach(function (n) { $("screen-" + n).hidden = n !== name; });
     if ($("app")) $("app").classList.toggle("in-battle", name === "game");
     if (EE.chartdesk) { if (name === "select") EE.chartdesk.open(app); else EE.chartdesk.close(); }
-    if (name !== "select") openSandboxPick(false);
+    openSandboxPick(false);
+    if (EE.tooltips) EE.tooltips.hide();
     var tip = $("tutorial-tip");
     if (tip && name !== "game") tip.hidden = true;
     if (EE.title3d) { if (name === "title") EE.title3d.start($("title3d")); else EE.title3d.stop(); }
@@ -187,29 +195,52 @@
     renderOverlay(app);
   }
 
-  // The sandbox's map picker over the chart: every map, locked or not.
+  // The sandbox's map picker, over the title or the chart: every map, locked
+  // or not. The plates are stills of the real maps (previews.js).
+  var stopPreviews = null;
+
+  function sandboxPickOpen() { return EE.modal.isOpen($("sandbox-pick")); }
+
   function openSandboxPick(open) {
     var box = $("sandbox-pick");
-    if (!box) return;
-    box.hidden = !open;
-    if (!open) return;
-    var maps = $("sandbox-maps");
+    if (stopPreviews) { stopPreviews(); stopPreviews = null; }
+    if (!open) { EE.modal.close(box); return; }
+    if (sandboxPickOpen()) return;
+    var maps = $("sandbox-maps"), list = EE.controls.battleList().filter(function (b) { return b.available; });
     maps.innerHTML = "";
-    EE.controls.battleList().forEach(function (b) {
-      if (!b.available) return;
-      var btn = document.createElement("button");
-      btn.className = "brass";
-      btn.dataset.sandbox = b.id;
-      btn.textContent = b.name;
-      maps.appendChild(btn);
+    list.forEach(function (b) { maps.appendChild(mapPlate(b)); });
+    EE.modal.open(box, { focus: maps.firstChild });
+    paintDocument();
+    stopPreviews = EE.previews.load(list.map(function (b) { return b.id; }), function (id, url) {
+      var plate = maps.querySelector('[data-sandbox="' + id + '"]');
+      if (!plate) return;
+      plate.querySelector("img").src = url;
+      plate.classList.add("drawn");
     });
-    if (maps.firstChild) maps.firstChild.focus();
+  }
+
+  function mapPlate(b) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "map-plate";
+    btn.dataset.sandbox = b.id;
+    btn.innerHTML = '<span class="map-view">' + EE.hudart.icon("compass") + '<img alt="" draggable="false"><span class="map-mark">' + EE.hudart.icon("anchor") + "</span></span>" +
+      '<strong class="map-name"></strong><em class="map-place"></em>';
+    btn.querySelector(".map-name").textContent = b.name;
+    btn.querySelector(".map-place").textContent = placeAndYear(b.id).replace(/^Off /, "");
+    return btn;
+  }
+
+  function paintDocument() {
+    var cv = document.querySelector("#sandbox-pick .document-paper"), doc = cv.parentNode;
+    EE.chartdesk.paintDispatch(cv, doc.offsetWidth, doc.offsetHeight, Math.min(window.devicePixelRatio || 1, 2), doc.offsetWidth > doc.offsetHeight);
   }
 
   function openSettings(app, open) {
     app.settingsOpen = open;
-    $("settings").hidden = !open;
-    if (open) refreshSettings();
+    if (!open) { EE.modal.close($("settings")); return; }
+    refreshSettings();
+    EE.modal.open($("settings"));
   }
 
   function createScreens(app) {
@@ -217,14 +248,14 @@
 
     document.addEventListener("click", function (ev) {
       var btn = ev.target.closest("[data-action], [data-battle], [data-sandbox]");
-      if (!btn || btn.disabled) return;
+      if (!btn || btn.disabled || btn.closest(".closing")) return; // on its way out
       if (audio() && audio().play) audio().play("click");
       if (btn.dataset.battle) { app.startBattle(btn.dataset.battle); return; }
       if (btn.dataset.sandbox) { openSandboxPick(false); app.startSandbox(btn.dataset.sandbox); return; }
       switch (btn.dataset.action) {
         case "to-title": app.showScreen("title"); break;
         case "sandbox-open": openSandboxPick(true); break;
-        case "title-sandbox": app.quitToChart(); openSandboxPick(true); break;
+        case "title-sandbox": openSandboxPick(true); break;
         case "sandbox-close": openSandboxPick(false); break;
         case "to-select": app.quitToChart(); break;
         case "to-settings": openSettings(app, true); break;
@@ -236,10 +267,20 @@
       }
     });
 
+    // A click on the dark beside a panel closes it.
     $("settings").addEventListener("click", function (ev) { if (ev.target.id === "settings") openSettings(app, false); });
+    $("sandbox-pick").addEventListener("click", function (ev) { if (ev.target.id === "sandbox-pick") openSandboxPick(false); });
+    window.addEventListener("resize", function () { if (sandboxPickOpen()) paintDocument(); });
+    EE.tooltips.attach($("title-sandbox"), function () { return { title: "Sandbox", text: "Try every battery and upgrade freely, on any map." }; }, "above");
     buildVolumeRows();
     document.querySelectorAll("[data-quality]").forEach(function (b) {
       b.addEventListener("click", function () { setQuality(app, b.dataset.quality); });
+      b.addEventListener("keydown", function (ev) {
+        if (!/^Arrow/.test(ev.key)) return;
+        ev.preventDefault();
+        var other = document.querySelector('[data-quality="' + (b.dataset.quality === "low" ? "high" : "low") + '"]');
+        other.click(); other.focus();
+      });
     });
     $("set-tutorial").addEventListener("change", function () {
       if (!EE.tutorial) return;
@@ -263,7 +304,7 @@
   }
 
   var api = {
-    createScreens: createScreens, show: show, openSettings: openSettings, openSandboxPick: openSandboxPick,
+    createScreens: createScreens, show: show, openSettings: openSettings, openSandboxPick: openSandboxPick, sandboxPickOpen: sandboxPickOpen,
     renderOverlay: renderOverlay, placeAndYear: placeAndYear, refreshSettings: refreshSettings, starsHTML: starsHTML
   };
   (window.EE = window.EE || {}).screens = api;

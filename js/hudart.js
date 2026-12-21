@@ -47,7 +47,14 @@
     reset: '<path d="M5.500 8.500A8 8 0 1112 20a8 8 0 01-7.500-5.200"/><path d="M4.500 3.500l.8 5.300 5.200-.9"/>',
     chart: '<path d="M3 5.500l6-2 6 2 6-2v15l-6 2-6-2-6 2zM9 3.500v15M15 5.500v15"/>',
     gear: '<circle cx="12" cy="12" r="6.500"/><circle cx="12" cy="12" r="2"/><path d="M12 1.500v8.500M12 14v8.500M1.500 12H10M14 12h8.500M4.600 4.600l6 6M13.400 13.400l6 6M19.400 4.600l-6 6M10.600 13.400l-6 6"/>',
-    up: '<path class="fill" d="M12 3.500l8 8h-4.500V20h-7v-8.500H4z"/>'
+    up: '<path class="fill" d="M12 3.500l8 8h-4.500V20h-7v-8.500H4z"/>',
+    // menus: ship's bell, cannon, wave and gull, crossed cannons, engraved arrow, check
+    bell: '<path class="fill" d="M5 17.500c2-1.800 2-4.200 2.300-7C7.600 7 9.300 5 12 5s4.400 2 4.700 5.500c.3 2.800.3 5.200 2.300 7z"/><path d="M12 5V2.500M9.500 2.500h5M4 17.500h16M10.200 20a1.900 1.900 0 003.600 0M8.300 13.500h7.400"/>',
+    cannon: '<path class="fill" d="M3 9.500l14.500-3.200 1 4.300L4.500 14.200c-2.300.4-3.500-4-1.500-4.700z"/><path d="M17 5.800l1.400 5.400M9 8.200l1.100 4.600M2.200 11.700H.9M3.500 17.500L6 14M10 13l5 4.500"/><circle class="fill" cx="8.500" cy="17.500" r="3.200"/><circle cx="8.500" cy="17.500" r=".6"/><path d="M12 20.700h7"/>',
+    surf: '<path class="fill" d="M2 17.500c3 .2 4.200-1.500 5.200-4.200C8.500 9.700 11 8 14 8.300c2.700.3 4.300 2.300 4 4.300-.3 1.700-2.300 2.400-3.400 1.300M14.600 13.900c-.4 2.300 1.600 3.900 7.400 3.600"/><path d="M2 21c1.700-1.200 3.300-1.200 5 0s3.300 1.200 5 0 3.300-1.200 5 0 3.300 1.200 5 0M3 5.500c1.300-1.300 2.600-1.300 3.500.2.900-1.500 2.200-1.500 3.500-.2"/>',
+    cannons: '<g class="fill" stroke-width="1.300"><path d="M5.200 3.600l13.600 13-2.300 2.500L3 6z"/><path d="M18.800 3.600L5.200 16.600l2.300 2.500L21 6z"/></g><path d="M3.700 2.800L2.200 4.400M20.300 2.800l1.500 1.600M18.300 18.400l1.300 1.300M5.700 18.400l-1.300 1.300"/><circle class="fill" cx="12" cy="20.500" r="1.500"/><circle class="fill" cx="12" cy="4.300" r="1.500"/>',
+    arrow: '<path class="fill" d="M2.500 12L9.500 6.500 8 11h9l3-2.500h2.500L20 12l2.500 3.500H20L17 13H8l1.500 4.500z"/>',
+    check: '<path d="M4.500 12.500l5 5.500L19.500 5.500"/>'
   };
 
   function icon(name) { return svg(ICONS[name] || "", "ic ic-" + name); }
@@ -77,6 +84,10 @@
     // a naval gold medal on its white and navy ribbon
     medal: ['<path d="M20 0h24v30l-12 8-12-8z" fill="url(#ha-ribbon)"/><path d="M20 0h24v30l-12 8-12-8z" fill="none" stroke="#0c1830" stroke-opacity="0.500"/><circle cx="32" cy="41" r="3" fill="none" stroke="#8a6120" stroke-width="2"/><circle cx="32" cy="64" r="21" fill="url(#ha-gold)" stroke="#6a4812" stroke-width="1.400"/><circle cx="32" cy="64" r="17.500" fill="none" stroke="#7a5518" stroke-width="0.900"/><g fill="none" stroke="#6a4812" stroke-width="1.700" stroke-linecap="round"><circle cx="32" cy="54.500" r="2.200"/><path d="M32 56.700V74M27 60h10M23.500 66c1 4.500 4.500 7.300 8.500 8 4-.7 7.500-3.500 8.500-8"/></g><path d="M18.500 71c-1.500-3-2-6-1.500-9M45.500 71c1.500-3 2-6 1.500-9" stroke="#7a5518" stroke-width="2.200" stroke-dasharray="1.600 1.400" fill="none"/>', "0 0 64 88"],
     star: ['<path d="' + STAR + '"/>'],
+    // an engraved corner for a panel: drawn for the top left, turned by CSS
+    corner: ['<g fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"><path d="M1 39V9c0-5 3-8 8-8h30"/><path d="M5 30V14c0-6 3-9 9-9h16" opacity="0.600"/><path d="M9 9c8 0 13 3 13 8 0 3-4 4-5 1.500M9 9c0 8 3 13 8 13 3 0 4-4 1.500-5M9 9l6 6"/></g><path d="M9 6.500L11.500 9 9 11.500 6.500 9z" fill="currentColor"/>', "0 0 40 40"],
+    // the Admiralty's fouled badge: two anchors crossed under a crown
+    badge: ['<g fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><g><circle cx="21" cy="13" r="2.600"/><path d="M22.300 15.500L41 44M20 21.500l8.500-5.600M29 47.500c5.500.8 9.800-.4 12-3.500 1.800-3.200 1-7.300-1.700-11.500M29 47.500l3.200-3.200M29 47.500l4.200 1.400M39.300 32.500l-.6 4.500M39.300 32.500l3.700 2"/></g><g transform="translate(64) scale(-1 1)"><circle cx="21" cy="13" r="2.600"/><path d="M22.300 15.500L41 44M20 21.500l8.500-5.600M29 47.500c5.500.8 9.800-.4 12-3.500 1.800-3.200 1-7.300-1.700-11.500M29 47.500l3.200-3.200M29 47.500l4.200 1.400M39.300 32.500l-.6 4.500M39.300 32.500l3.700 2"/></g></g><path d="M25.500 10.500L24 3.500l4.300 3L32 1.800l3.700 4.700 4.300-3-1.500 7z" fill="currentColor"/>', "8 0 48 52"],
     // an engraved flourish under headings
     rule: ['<path d="M0 6h84M116 6h84" stroke="currentColor" stroke-width="0.900"/><path d="M84 6l5-2.200v4.400zM116 6l-5-2.200v4.400z" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.100" stroke-linecap="round"><circle cx="100" cy="1.900" r="1.100"/><path d="M100 3v8M97.500 4.700h5M95 7.300c.5 2.300 2.500 3.600 5 3.900 2.500-.3 4.500-1.600 5-3.900"/></g>', "0 0 200 12"]
   };
@@ -251,6 +262,17 @@
     el.style.setProperty("--grain-navy", grain(128, 0.045, 0, "transparent"));
   }
 
+  // Four engraved corners for a panel marked data-corners.
+  function corners(el) {
+    ["tl", "tr", "br", "bl"].forEach(function (at) {
+      var c = document.createElement("i");
+      c.className = "corner corner-" + at;
+      c.setAttribute("aria-hidden", "true");
+      c.innerHTML = art("corner");
+      el.appendChild(c);
+    });
+  }
+
   function init(root) {
     var d = document.createElement("div");
     d.innerHTML = DEFS;
@@ -259,6 +281,7 @@
     // Pictures named in index.html: <span data-art="coin">, <span data-icon="lyre">
     Array.prototype.forEach.call(root.querySelectorAll("[data-art]"), function (e) { e.innerHTML = art(e.dataset.art); });
     Array.prototype.forEach.call(root.querySelectorAll("[data-icon]"), function (e) { e.innerHTML = icon(e.dataset.icon); });
+    Array.prototype.forEach.call(root.querySelectorAll("[data-corners]"), corners);
   }
 
   var api = { init: init, icon: icon, art: art, flag: flag, portrait: portrait, portraitEl: portraitEl, ICONS: ICONS, ART: ART };

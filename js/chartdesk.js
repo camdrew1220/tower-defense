@@ -1367,8 +1367,8 @@
       '<canvas class="cd-dust" aria-hidden="true"></canvas>' +
       '<div class="cd-vignette" aria-hidden="true"></div>' +
       '<nav class="cd-nav" aria-label="Chart desk">' +
-        '<button class="cd-plaque" data-action="to-title" title="Back to the title (Esc)"><span class="cd-plaque-arrow" aria-hidden="true">\u2039</span> Back</button>' +
-        '<button class="cd-plaque" data-action="sandbox-open" title="Try every battery and upgrade freely">Sandbox</button>' +
+        '<button class="cd-plaque" data-action="to-title" >' + EE.hudart.icon("arrow") + '<span>Back</span></button>' +
+        '<button class="cd-plaque" data-action="sandbox-open">' + EE.hudart.icon("cannons") + '<span>Sandbox</span></button>' +
       '</nav>' +
       '<div class="cd-tally"><canvas class="cd-medal" aria-hidden="true"></canvas><div><span id="total-stars" class="cd-tally-n"></span><span class="cd-tally-cap">Campaign stars</span></div></div>' +
       '<div class="cd-curtain" aria-hidden="true"></div>';
@@ -1568,10 +1568,15 @@
   }
 
   function drawDispatchPaper() {
-    var D = el("cd-dispatch"), cv = el("cd-dispatch-paper");
-    var w = Math.max(10, D.offsetWidth), h = Math.max(10, D.offsetHeight), k = S.dpr;
-    cv.width = Math.round(w * k); cv.height = Math.round(h * k);
-    var g = cv.getContext("2d"), F = { w: cv.width, h: cv.height, s: k * S.layout.U };
+    var D = el("cd-dispatch");
+    paintDispatch(el("cd-dispatch-paper"), D.offsetWidth, D.offsetHeight, S.dpr);
+  }
+
+  // A dispatch: aged paper with a worn edge, folded in three (and once down
+  // the middle, for a wide sheet). The Sandbox document is on it too.
+  function paintDispatch(cv, w, h, k, wide) {
+    cv.width = Math.round(Math.max(10, w) * k); cv.height = Math.round(Math.max(10, h) * k);
+    var g = cv.getContext("2d"), F = { w: cv.width, h: cv.height };
     var out = [], r = rng(31), step = 6 * k;
     function edge(x0, y0, x1, y1, nx, ny) { var n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step); for (var i = 0; i < n; i++) { var t = i / n, j = (r() - 0.5) * 1.6 * k; out.push([lerp(x0, x1, t) + nx * j, lerp(y0, y1, t) + ny * j]); } }
     var e = 2 * k; edge(e, e, F.w - e, e, 0, 1); edge(F.w - e, e, F.w - e, F.h - e, 1, 0); edge(F.w - e, F.h - e, e, F.h - e, 0, 1); edge(e, F.h - e, e, e, 1, 0);
@@ -1586,6 +1591,11 @@
       gr.addColorStop(0, "rgba(90,60,30,0)"); gr.addColorStop(0.48, "rgba(90,60,30,0.1)"); gr.addColorStop(0.52, "rgba(255,250,235,0.35)"); gr.addColorStop(1, "rgba(90,60,30,0)");
       g.fillStyle = gr; g.fillRect(0, y - 18 * k, F.w, 36 * k);
     });
+    if (wide) {
+      var m = F.w / 2, gm = g.createLinearGradient(m - 18 * k, 0, m + 18 * k, 0);
+      gm.addColorStop(0, "rgba(90,60,30,0)"); gm.addColorStop(0.48, "rgba(90,60,30,0.1)"); gm.addColorStop(0.52, "rgba(255,250,235,0.35)"); gm.addColorStop(1, "rgba(90,60,30,0)");
+      g.fillStyle = gm; g.fillRect(m - 18 * k, 0, 36 * k, F.h);
+    }
     tracePoly(g, out);
     [[40, 0.04], [16, 0.07], [5, 0.12]].forEach(function (b) { g.lineWidth = b[0] * k; g.strokeStyle = "rgba(118, 74, 30, " + b[1] + ")"; g.stroke(); });
     g.restore();
@@ -1722,6 +1732,9 @@
     if (S) close();
     S = { app: app, root: root, props: [], focus: null };
     buildSceneDom(root);
+    EE.tooltips.prune();
+    EE.tooltips.attach(root.querySelector('[data-action="to-title"]'), function () { return { title: "Back to the title", key: "Esc" }; }, "below");
+    EE.tooltips.attach(root.querySelector('[data-action="sandbox-open"]'), function () { return { title: "Sandbox", text: "Try every battery and upgrade freely, on any map." }; }, "below");
     root.classList.remove("cd-entered");
     root.classList.toggle("cd-still", reducedMotion());
     layoutScene();
@@ -1748,5 +1761,5 @@
   // Refresh the stars and locks (after a battle) without the entrance again.
   function refresh() { if (S) { buildMarkers(); setFocus(S.focus, true); } }
 
-  EE.chartdesk = { open: open, close: close, refresh: refresh, isOpen: function () { return !!S; }, renderChartSheet: renderChartSheet };
+  EE.chartdesk = { open: open, close: close, refresh: refresh, isOpen: function () { return !!S; }, renderChartSheet: renderChartSheet, paintDispatch: paintDispatch };
 })();

@@ -1,70 +1,23 @@
-/* England Expects: parchment and brass. */
-:root {
-  --ink: #2b1d0e;
-  --ink-soft: #5a4630;
-  --paper: #efe0bb;
-  --paper-light: #f6ebcf;
-  --paper-dark: #d8c193;
-  --brass: #b8913a;
-  --brass-light: #e2c26a;
-  --brass-dark: #7a5a1c;
-  --navy: #1c2c4a;
-  --red: #a8262b;
-  --flag-red: #c8282d;
-  --flag-blue: #1f3a7a;
-  --flag-yellow: #e8c547;
-}
+/* England Expects: the page, the title screen and the chart desk. The battle is
+   in hud.css; settings, the Sandbox document and other panels in menus.css. */
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
 html, body {
   margin: 0;
-  background:
-    radial-gradient(circle at 50% 25%, rgba(70, 110, 150, 0.5), transparent 60%),
-    repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.025) 0 2px, transparent 2px 14px),
-    var(--navy);
-  color: var(--ink);
+  background: #0a1426;
+  color: #2b1d0e;
   font-family: Georgia, "Times New Roman", serif;
   min-height: 100vh;
 }
 
 #app { max-width: 1240px; margin: 0 auto; padding: 12px; }
-.parchment {
-  background:
-    radial-gradient(ellipse at 20% 15%, rgba(255, 255, 255, 0.35), transparent 55%),
-    radial-gradient(ellipse at 85% 90%, rgba(140, 95, 40, 0.18), transparent 50%),
-    linear-gradient(135deg, var(--paper-light) 0%, var(--paper) 45%, var(--paper-dark) 100%);
-  border: 2px solid var(--brass-dark);
-  border-radius: 6px;
-  box-shadow: inset 0 0 22px rgba(120, 85, 30, 0.38), 0 0 0 1px rgba(255, 230, 160, 0.25), 0 4px 14px rgba(0, 0, 0, 0.45);
-}
 
 h1, h2, h3 { font-variant: small-caps; letter-spacing: 0.5px; }
 
-/* ---------- brass buttons ---------- */
-
 button { font-family: inherit; }
-button.brass {
-  font-size: 15px; font-weight: bold; color: var(--ink);
-  padding: 7px 14px; border-radius: 5px; cursor: pointer;
-  background: linear-gradient(180deg, #f0d88a 0%, var(--brass-light) 25%, var(--brass) 80%, #9c7a2e 100%);
-  border: 2px solid var(--brass-dark);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -2px 0 rgba(0, 0, 0, 0.15), 0 2px 3px rgba(0, 0, 0, 0.35);
-  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6);
-  white-space: nowrap;
-}
-button.brass:hover:not(:disabled) { filter: brightness(1.08); }
-button.brass:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3); }
-button.brass:disabled { opacity: 0.5; cursor: default; }
-button.brass.big { font-size: 20px; padding: 10px 28px; }
-button.brass.icon { padding: 7px 10px; min-width: 38px; }
-button.brass.icon.off { text-decoration: line-through; opacity: 0.7; }
-button.brass.active { box-shadow: inset 0 0 0 2px var(--ink), 0 2px 3px rgba(0, 0, 0, 0.35); }
-button:focus-visible { outline: 2px solid var(--flag-yellow); outline-offset: 2px; }
-
-.menu-buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
-.menu-buttons.column { flex-direction: column; align-items: stretch; }
+button:focus-visible { outline: 2px solid #e6cd8e; outline-offset: 2px; }
 
 /* ---------- title screen ---------- */
 
@@ -214,7 +167,6 @@ button:focus-visible { outline: 2px solid var(--flag-yellow); outline-offset: 2p
 @media (prefers-reduced-motion: reduce) {
   .hoist-flag { animation: none; }
 }
-.small-print { font-size: 13px; color: var(--ink-soft); margin: 16px 0 0; }
 
 /* ---------- battle select: Nelson's chart desk ---------- */
 /* Everything here is scoped to #screen-select; js/chartdesk.js builds it.
@@ -367,25 +319,21 @@ button:focus-visible { outline: 2px solid var(--flag-yellow); outline-offset: 2p
 }
 .cd-curtain { position: absolute; inset: 0; background: #050200; pointer-events: none; z-index: 9; opacity: 0; }
 
-/* Navigation: small engraved brass plates, and the star tally by its medal. */
+/* Navigation: navy leather with a tooled brass edge, and the star tally by its medal. */
 .cd-nav { position: absolute; left: calc(22px * var(--u)); top: calc(16px * var(--u)); display: flex; gap: calc(12px * var(--u)); z-index: 8; }
 .cd-plaque {
-  position: relative; cursor: pointer; font-family: var(--d-serif); font-variant: small-caps; letter-spacing: 0.14em;
-  font-size: max(13px, calc(16px * var(--u))); color: #3a2406; padding: calc(6px * var(--u)) calc(20px * var(--u)) calc(7px * var(--u));
-  border: 1px solid #4a3008; border-radius: 3px;
-  background: linear-gradient(180deg, #f6dc94 0%, #d8ac52 40%, #a8782a 72%, #7a5418 100%);
-  box-shadow: 0 calc(4px * var(--u)) calc(8px * var(--u)) rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 250, 220, 0.75), inset 0 -1px 0 rgba(60, 36, 4, 0.5);
-  text-shadow: 0 1px 0 rgba(255, 240, 190, 0.65);
-  transition: transform 0.2s, filter 0.2s;
+  position: relative; display: flex; align-items: center; gap: 0.55em; cursor: pointer; font-family: var(--d-serif); letter-spacing: 0.06em;
+  font-size: max(13px, calc(16px * var(--u))); color: #f3e9d0; padding: calc(7px * var(--u)) calc(17px * var(--u)) calc(7px * var(--u)) calc(13px * var(--u));
+  border: 1px solid #c2a05a; border-radius: 3px;
+  background: var(--grain-navy, none), linear-gradient(180deg, #1c3154, #13233f 60%, #0d1a30);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.7), calc(-3px * var(--u)) calc(5px * var(--u)) calc(9px * var(--u)) rgba(0, 0, 0, 0.6), inset 0 0 0 2px #101f3a, inset 0 0 0 3px rgba(194, 160, 90, 0.35);
+  transition: transform 0.18s, color 0.18s, border-color 0.18s, filter 0.18s;
 }
-.cd-plaque::before, .cd-plaque::after {
-  content: ""; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff2c0, #8a6020 70%); box-shadow: 0 0 0 1px rgba(60, 36, 4, 0.5);
-}
-.cd-plaque::before { left: 6px; }
-.cd-plaque::after { right: 6px; }
-.cd-plaque:hover, .cd-plaque:focus-visible { transform: translateY(-1px); filter: brightness(1.1); outline: none; }
-.cd-plaque-arrow { font-size: 1.2em; line-height: 0; }
+.cd-plaque .ic { width: 1.4em; height: 1.4em; color: #d9bb74; stroke-width: 1.4; transition: transform 0.18s, color 0.18s; }
+.cd-plaque:hover, .cd-plaque:focus-visible { transform: translateY(-1px); color: #fff3cf; border-color: #e6cd8e; filter: brightness(1.18); }
+.cd-plaque:hover .ic { color: #f3d792; }
+.cd-plaque:hover .ic-arrow { transform: translateX(-2px); }
+.cd-plaque:active { transform: translateY(1px); filter: brightness(0.95); }
 .cd-tally { position: absolute; z-index: 8; display: flex; align-items: center; gap: calc(10px * var(--u)); color: #f2e2b8; pointer-events: none; }
 .cd-medal { width: calc(44px * var(--u)); height: calc(76px * var(--u)); min-width: 26px; min-height: 45px; filter: drop-shadow(-3px 5px 4px rgba(0, 0, 0, 0.6)); }
 .cd-tally-n { display: block; font-size: max(16px, calc(24px * var(--u))); color: #f0cf7e; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8); letter-spacing: 0.04em; }
@@ -407,45 +355,3 @@ button:focus-visible { outline: 2px solid var(--flag-yellow); outline-offset: 2p
 .cd-entered .cd-dispatch.narrow { animation-name: cd-curtain-in; }
 .cd-still *, .cd-still *::before, .cd-still *::after { animation: none !important; transition: none !important; }
 
-#screen-select #sandbox-pick { position: fixed; z-index: 20; }
-
-/* ---------- cards: settings, the sandbox picker ---------- */
-
-.overlay-card { padding: 16px 34px 22px; text-align: center; max-width: 460px; min-width: 300px; }
-.overlay-card h2 { margin: 4px 0 8px; font-size: 34px; }
-.modal {
-  position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
-  background: rgba(10, 20, 35, 0.55);
-}
-.settings-card { text-align: left; }
-.settings-card h2 { text-align: center; }
-.setting { display: grid; grid-template-columns: 80px 1fr 48px; align-items: center; gap: 10px; margin: 12px 0; }
-.setting.check { display: flex; }
-.setting input[type="range"] { accent-color: var(--brass-dark); }
-.setting input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--brass-dark); }
-
-/* Settings */
-.settings-card { min-width: 380px; }
-.settings-head { margin: 12px 0 2px; font-size: 16px; border-bottom: 1px solid var(--brass-dark); }
-.setting { grid-template-columns: 110px 1fr 44px; margin: 8px 0; }
-.setting.choice { display: flex; align-items: center; gap: 12px; }
-.setting.choice > span { width: 110px; }
-.setting-note { margin: 0 0 4px; }
-.seg { display: inline-flex; border: 2px solid var(--brass-dark); border-radius: 5px; overflow: hidden; }
-.seg-btn { font: bold 14px Georgia, serif; padding: 5px 16px; cursor: pointer; color: var(--ink); background: rgba(255, 250, 235, 0.6); border: none; }
-.seg-btn + .seg-btn { border-left: 1px solid var(--brass-dark); }
-.seg-btn.active { background: linear-gradient(180deg, #f0d88a, var(--brass)); }
-.seg-btn:disabled { opacity: 0.5; cursor: default; }
-button.brass.small { font-size: 13px; padding: 4px 10px; }
-
-
-/* ---------- sandbox ---------- */
-#sandbox-pick {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(420px, 90%); z-index: 5; text-align: center; padding: 16px 20px;
-  box-shadow: 0 10px 30px rgba(40, 25, 5, 0.45);
-}
-#sandbox-pick h2 { margin: 0 0 6px; }
-#sandbox-pick p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
-#sandbox-pick .panel-label { font: 12px var(--d-serif); text-transform: uppercase; letter-spacing: 1px; color: var(--ink-soft); margin: 8px 0 4px; }
-#sandbox-maps { margin-bottom: 10px; }

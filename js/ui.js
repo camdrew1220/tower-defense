@@ -33,7 +33,7 @@
       lastHud: "", lastPanel: "", lastPreview: "", hintText: "", hintUntil: 0,
       sb: { type: "gunboat", count: 5 }
     };
-    A.init($("screen-game"));
+    A.init($("app"));
     T.init();
     ui.els.signal.querySelector(".signal-flags").innerHTML = [0, 1, 2, 3, 4].map(A.flag).join("");
     ui.els.signalText = ui.els.signal.querySelector(".signal-charge");
@@ -115,13 +115,13 @@
     var never = false;
     try { never = window.localStorage.getItem(CTIP_KEY) === "off"; } catch (e) { /* no storage */ }
     ui.ctip = { el: el, never: never, closed: false, since: 0 };
-    el.querySelector(".controls-tip-close").addEventListener("click", function () { ui.ctip.closed = true; el.hidden = true; });
+    el.querySelector(".controls-tip-close").addEventListener("click", function () { ui.ctip.closed = true; EE.modal.fade(el, false); });
     var box = el.querySelector(".controls-tip-never");
     box.checked = never;
     box.addEventListener("change", function () {
       ui.ctip.never = box.checked;
       try { window.localStorage.setItem(CTIP_KEY, box.checked ? "off" : "on"); } catch (e) { /* no storage */ }
-      if (box.checked) { ui.ctip.closed = true; el.hidden = true; }
+      if (box.checked) { ui.ctip.closed = true; EE.modal.fade(el, false); }
     });
   }
 
@@ -130,7 +130,7 @@
     if (!c) return;
     var show = !c.never && !c.closed && app.screen === "game" && !app.paused && !app.settingsOpen && s &&
       (s.sandbox ? performance.now() - c.since < 25000 : s.waveIndex < 0 && s.phase === "build");
-    if (c.el.hidden === show) c.el.hidden = !show;
+    if (EE.modal.shown(c.el) !== show) EE.modal.fade(c.el, show, !show && app.screen !== "game");
   }
 
   // ---------- Nile tutorial tips ----------
@@ -334,16 +334,16 @@
     ui.els.signal.addEventListener("click", function () { useSignal(ui); });
 
     document.addEventListener("keydown", function (ev) {
-      if (ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT")) return;
+      if (ev.target && ev.key !== "Escape" && (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT")) return;
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       var app = ui.app;
       if (app.settingsOpen) { if (ev.key === "Escape") EE.screens.openSettings(app, false); return; }
-      if (app.screen === "title" && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); app.showScreen("select"); return; }
-      if (app.screen === "select" && ev.key === "Escape") {
-        var pick = $("sandbox-pick");
-        if (pick && !pick.hidden) EE.screens.openSandboxPick(false); else app.showScreen("title");
-        return;
+      if (EE.screens.sandboxPickOpen()) { if (ev.key === "Escape") EE.screens.openSandboxPick(false); return; }
+      if (app.screen === "title" && (ev.key === "Enter" || ev.key === " ")) {
+        if (ev.target.closest && ev.target.closest("button")) return; // the focused button answers
+        ev.preventDefault(); app.showScreen("select"); return;
       }
+      if (app.screen === "select" && ev.key === "Escape") { app.showScreen("title"); return; }
       if (!inBattle(ui)) return;
       var a = C.keyAction(ev.key);
       if (!a) return;
