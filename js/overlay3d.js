@@ -262,7 +262,7 @@
       var pos = m.geometry.attributes.position, b = m.userData.base;
       for (var k = 0; k < pos.count; k++) {
         var x = b[k * 3];
-        pos.array[k * 3 + 2] = Math.sin(x * 22 - time * 7 + i) * 0.025 * (x / 0.2);
+        pos.array[k * 3 + 2] = Math.sin(x * 22 - time * (on ? 11 : 7) + i) * (on ? 0.036 : 0.025) * (x / 0.2);
       }
       pos.needsUpdate = true;
     });

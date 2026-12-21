@@ -444,9 +444,9 @@
           "totalEmissiveRadiance += vec3(1.0, 0.28, 0.04) * eeEmber * 0.7;",
           // The signal: a band of gold light crosses the line of batteries, then brass and iron keep a gleam.
           "float sw = uAlly * uSignal.z * (1.0 - smoothstep(0.0, 1.5, abs(vWP.x - uSignal.x)));",
-          "float gl = uAlly * uSignal.y * (kd > 3.5 ? 0.38 : 0.05) * (0.8 + 0.2 * sin(uTime * 3.0 + vWP.x));",
+          "float gl = uAlly * uSignal.y * (kd > 3.5 ? 0.8 : 0.2) * (0.8 + 0.2 * sin(uTime * 3.0 + vWP.x));",
           "float bu = uBuilt.w * (1.0 - smoothstep(0.4, 0.75, distance(vWP, uBuilt.xy)));",
-          "totalEmissiveRadiance += vec3(1.0, 0.72, 0.28) * (sw * 0.34 + gl + bu * 0.42) * (0.35 + diffuseColor.rgb);"
+          "totalEmissiveRadiance += vec3(1.0, 0.72, 0.28) * (sw * 0.6 + gl + bu * 0.42) * (0.35 + diffuseColor.rgb);"
         ].join("\n")
       });
   }

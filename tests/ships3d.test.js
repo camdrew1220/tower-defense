@@ -36,16 +36,61 @@ test("lanterns: the world's night wins, else the Nile darkens over the waves", (
   assert.strictEqual(ships3d.nightLevel("trafalgar", null), 0);
 });
 
-test("a sunk ship lists, goes under and its wreckage clears", () => {
-  let lastY = 1;
-  for (let t = 0; t <= ships3d.WRECK_TIME + 0.1; t += 0.1) {
-    const p = ships3d.sinkPose(t, 3);
-    assert.ok(p.y <= lastY + 1e-9, "never rises at " + t);
-    assert.ok(Math.abs(p.roll) < 0.8 && Math.abs(p.pitch) < 0.4, "stays upright enough to read");
-    lastY = p.y;
+const TYPES = Object.keys(ENEMY_TYPES);
+const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
+
+test("damage shows in four steps and only ever gets worse", () => {
+  for (const type of TYPES) for (const id of SEEDS.slice(0, 40)) {
+    const at = (f) => ships3d.damageLook(f, id, type);
+    assert.deepStrictEqual([1, 0.75, 0.74, 0.5, 0.49, 0.25, 0.24, 0].map((f) => at(f).stage), [0, 0, 1, 1, 2, 2, 3, 3], type);
+    assert.ok(at(0.8).holes === 0 && at(0.8).falls.length === 0 && at(0.8).fires === 0, "clean above 75%");
+    let last = at(1);
+    for (let f = 1; f >= 0; f -= 0.02) {
+      const d = at(f);
+      assert.ok(d.hurt >= last.hurt && d.holes >= last.holes && d.falls.length >= last.falls.length && d.fires >= last.fires, type + " at " + f);
+      assert.ok(Math.abs(d.list) < 0.25, "her health bar and flag stay readable");
+      last = d;
+    }
+    if (ships3d.LOOK[type].mastH) assert.ok(at(0.05).falls.length > 0, type + " loses a mast before she is lost");
   }
-  assert.ok(ships3d.sinkPose(ships3d.SINK_TIME, 0).y < -1, "deep enough to vanish");
-  assert.ok(ships3d.sinkPose(ships3d.SINK_TIME, 0).hidden);
-  assert.ok(!ships3d.sinkPose(1, 0).done && ships3d.sinkPose(ships3d.WRECK_TIME, 0).done);
-  assert.ok(ships3d.sinkPose(3, 0).pitch * ships3d.sinkPose(3, 1).pitch < 0, "some go down by the bow, some by the stern");
+});
+
+test("damage is the same each time for one ship and differs between ships", () => {
+  assert.deepStrictEqual(ships3d.damageLook(0.2, 7, "liner"), ships3d.damageLook(0.2, 7, "liner"));
+  const looks = new Set(SEEDS.map((id) => JSON.stringify(ships3d.damageLook(0.2, id, "liner"))));
+  assert.ok(looks.size > 50);
+});
+
+test("sinking takes as long as the ship is big", () => {
+  const range = { longboat: [0.6, 1.3], gunboat: [0.6, 1.3], cutter: [0.6, 1.3], raider: [1, 2], liner: [2, 3], flagship: [3, 4] };
+  for (const type of TYPES) for (const id of SEEDS) {
+    const { dur } = ships3d.sinkPlan(type, id, false);
+    assert.ok(dur >= range[type][0] && dur <= range[type][1], type + " " + dur);
+  }
+});
+
+test("ships go down in different ways, and magazines rarely explode", () => {
+  const styles = (type, burning) => SEEDS.map((id) => ships3d.sinkPlan(type, id, burning).style);
+  for (const type of TYPES) assert.ok(new Set(styles(type, false)).size >= 4, type);
+  assert.ok(styles("gunboat", true).filter((s) => s === "wreck").length > 60, "burning ships go down burning");
+  assert.ok(!styles("gunboat", false).includes("wreck"));
+  for (const type of ["gunboat", "cutter", "longboat", "raider"]) assert.ok(!styles(type, false).includes("magazine"), type);
+  const share = styles("liner", false).filter((s) => s === "magazine").length / SEEDS.length;
+  assert.ok(share > 0.05 && share < 0.25, "liners: " + share);
+  assert.deepStrictEqual(ships3d.sinkPlan("liner", 9, true), ships3d.sinkPlan("liner", 9, true));
+});
+
+test("a sunk ship never rises, and is gone when her time is up", () => {
+  for (const style of ["bow", "stern", "roll", "breakup", "wreck", "magazine"]) {
+    const plan = { style, dur: 2, side: 1, boom: style === "magazine" ? 0.14 : 0 };
+    let last = ships3d.sinkPose(plan, 0);
+    assert.ok(last.depth === 0 && !last.done, "starts where she was hit");
+    for (let t = 0; t <= 2.05; t += 0.05) {
+      const p = ships3d.sinkPose(plan, t);
+      assert.ok(p.depth >= last.depth && p.split >= last.split, style + " at " + t);
+      assert.strictEqual(p.done, t >= 2);
+      last = p;
+    }
+    assert.ok(Math.abs(last.depth - 1) < 1e-9 && last.done, style);
+  }
 });

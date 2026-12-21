@@ -592,6 +592,22 @@
     K.G.uBuilt.value.set(x, z, 0, big > 1 ? 1 : 0.55); // a brief glint on the new work
   }
 
+  // England Expects: as the gold light reaches each battery the signal quickens
+  // (never a Semaphore station, which has no guns to quicken), a ring of gold
+  // opens at its foot and a few glints rise. Timed to towers3d's sweep.
+  function hail(rd, state) {
+    var from = rd.signalSpot ? rd.signalSpot.c + 0.5 : rd.map.cols;
+    state.towers.forEach(function (t) {
+      if (t.type === "semaphore") return;
+      later(rd, Math.abs(from - t.x) / (rd.map.cols + 3) * 1.5, function () {
+        if (!rd.towers[t.id]) return;
+        var y = t.type === "victory" ? undefined : rd.towers[t.id].position.y + 0.035;
+        ring(rd, t.x, t.y, 0.45, 0.4, 1.3, 1, 0xffc23c, y); ring(rd, t.x, t.y, 0.35, 0.2, 0.8, 0.9, 0xffe08a, y);
+        for (var i = 0; i < some(rd, 8, true); i++) { var a = Math.random() * 6.283; rd.fx.glow.spawn({ x: t.x + Math.cos(a) * 0.4, y: (y || 0.1) + 0.05, z: t.y + Math.sin(a) * 0.4, vy: rnd(0.3, 0.7), drag: 0.8, life: rnd(0.8, 1.4), size: 0.045, grow: 0.015, color: col(0xffd060), color2: col(0xff9a20) }); }
+      });
+    });
+  }
+
   function handleEvents(rd, events, state) {
     events.forEach(function (e) {
       switch (e.type) {
@@ -603,6 +619,7 @@
         case "build": works(rd, e.x, e.y, 1); break;
         case "upgrade": works(rd, e.x, e.y, 1.5); break;
         case "sell": works(rd, e.x, e.y, 0.9); K.G.uBuilt.value.w = 0; break;
+        case "signal": hail(rd, state); break;
         case "ram": fireball(rd, e.x, e.y, 1.25); splinters(rd, e.x, 0.2, e.y, 14, 1.2, 5); ring(rd, e.x, e.y, 0.2, 0.9, 1, 0.7); break;
         case "ignite": fireball(rd, e.x, e.y, e.spread ? 0.45 : 0.7); break;
         case "fireshipLost": splash(rd, e.x, e.y, 0.7); fireball(rd, e.x, e.y, 0.5); splinters(rd, e.x, 0.12, e.y, 6, 0.8, 3); break;
