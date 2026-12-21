@@ -31,28 +31,17 @@
       </nav>
     </section>
 
-    <!-- Battle select, drawn as a sea chart -->
+    <!-- Battle select: Nelson's chart desk (built by js/chartdesk.js) -->
     <section id="screen-select" class="screen" hidden>
-      <div class="chart-card parchment">
-        <div class="chart-head">
-          <button class="brass" data-action="to-title">&larr; Back</button>
-          <h2>Admiralty Chart: Choose Your Battle</h2>
-          <span class="total-stars" id="total-stars"></span>
-          <button class="brass" data-action="sandbox-open" title="Try every battery and upgrade freely">Sandbox</button>
-        </div>
-        <div id="chart">
-          <canvas id="chart-canvas" width="900" height="460"></canvas>
-          <div id="chart-markers"></div>
-          <!-- Sandbox: pick a map to try batteries on -->
-          <div id="sandbox-pick" class="overlay-card parchment" hidden>
-            <h2>Sandbox</h2>
-            <p>Unlimited prize money, every battery (HMS Victory too), free upgrades and endless lives. You send the ships. Nothing is saved.</p>
-            <div class="panel-label">Choose a map</div>
-            <div class="menu-buttons" id="sandbox-maps"></div>
-            <div class="menu-buttons">
-              <button class="brass small" data-action="sandbox-close">Cancel</button>
-            </div>
-          </div>
+      <div id="chart-desk" class="chart-desk"></div>
+      <!-- Sandbox: pick a map to try batteries on -->
+      <div id="sandbox-pick" class="overlay-card parchment" hidden>
+        <h2>Sandbox</h2>
+        <p>Unlimited prize money, every battery (HMS Victory too), free upgrades and endless lives. You send the ships. Nothing is saved.</p>
+        <div class="panel-label">Choose a map</div>
+        <div class="menu-buttons" id="sandbox-maps"></div>
+        <div class="menu-buttons">
+          <button class="brass small" data-action="sandbox-close">Cancel</button>
         </div>
       </div>
     </section>
@@ -189,6 +178,9 @@
   <script src="js/audio.js"></script>
   <script src="js/music.js"></script>
   <script src="js/ambience.js"></script>
+  <script src="js/chartgeo-data.js"></script>
+  <script src="js/chartgeo.js"></script>
+  <script src="js/chartdesk.js"></script>
   <script src="js/screens.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>

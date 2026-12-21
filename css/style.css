@@ -259,42 +259,199 @@ button:focus-visible { outline: 2px solid var(--flag-yellow); outline-offset: 2p
 }
 .controls-tip-close:hover { color: var(--ink); }
 
-/* ---------- battle select: sea chart ---------- */
+/* ---------- battle select: Nelson's chart desk ---------- */
+/* Everything here is scoped to #screen-select; js/chartdesk.js builds it.
+   --u is the scene's scale (1 on a 1600x900 window). */
+#screen-select {
+  --d-serif: "Baskerville", "Big Caslon", "Hoefler Text", "Libre Baskerville", "Palatino Linotype", "Palatino", "Book Antiqua", Georgia, serif;
+  --d-script: "Snell Roundhand", "Apple Chancery", "Zapf Chancery", "URW Chancery L", var(--d-serif);
+  position: fixed; inset: 0; min-height: 0; overflow: hidden; background: #120703; font-family: var(--d-serif);
+}
+.chart-desk { position: absolute; inset: 0; overflow: hidden; color: #2b1a0c; --u: 1; }
+.cd-wood { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cd-scene { position: absolute; inset: 0; transform-origin: 55% 42%; }
+.cd-layer { position: absolute; inset: 0; pointer-events: none; }
+.cd-prop { position: absolute; transform-origin: 50% 50%; pointer-events: none; }
+.cd-prop-body, .cd-prop-shadow { position: absolute; left: 0; top: 0; display: block; }
+.cd-prop-shadow { will-change: transform; opacity: 0.55; }
+.cd-glint {
+  position: absolute; width: calc(26px * var(--u)); height: calc(26px * var(--u)); margin: calc(-13px * var(--u)) 0 0 calc(-13px * var(--u));
+  background: radial-gradient(circle, rgba(255, 250, 225, 0.95) 0, rgba(255, 230, 160, 0.5) 18%, rgba(255, 220, 140, 0) 60%),
+    linear-gradient(0deg, transparent 47%, rgba(255, 246, 210, 0.9) 50%, transparent 53%),
+    linear-gradient(90deg, transparent 47%, rgba(255, 246, 210, 0.9) 50%, transparent 53%);
+  mix-blend-mode: screen; animation: cd-glint 1.3s ease-in-out both; pointer-events: none;
+}
+@keyframes cd-glint { 0% { opacity: 0; transform: scale(0.2) rotate(0deg); } 45% { opacity: 1; transform: scale(1) rotate(20deg); } 100% { opacity: 0; transform: scale(0.3) rotate(45deg); } }
 
-#screen-select { display: flex; align-items: center; justify-content: center; }
-.chart-card { width: 100%; max-width: 960px; padding: 12px 16px 16px; }
-.chart-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
-.chart-head h2 { flex: 1; margin: 0; font-size: 24px; text-align: center; }
-.total-stars { font-weight: bold; min-width: 80px; text-align: right; }
-#chart { position: relative; width: 100%; aspect-ratio: 900 / 460; }
-#chart-canvas { width: 100%; height: 100%; display: block; border-radius: 3px; }
-#chart-markers { position: absolute; inset: 0; }
-.chart-marker { position: absolute; width: 0; height: 0; }
-.chart-marker .pin {
-  position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f06b5e, var(--red) 60%, #5c1214);
-  border: 2px solid #f6ebcf; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+.cd-sheet { position: absolute; }
+.cd-sheet-shadow {
+  position: absolute; left: 1.2%; top: 1.5%; right: 0.6%; bottom: 0; border-radius: 6px;
+  background: rgba(4, 1, 0, 0.78); filter: blur(calc(16px * var(--u))); will-change: transform;
 }
-.chart-marker.open .pin { animation: pulse 1.8s ease-in-out infinite; }
-.chart-marker.locked .pin { background: radial-gradient(circle at 35% 35%, #9a8f7c, #5f5546); }
-@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(168, 38, 43, 0.2), 0 1px 4px rgba(0, 0, 0, 0.5); } }
-.chart-card-btn {
-  position: absolute; width: 230px; padding: 8px 12px; text-align: left; cursor: pointer;
-  display: flex; flex-direction: column; gap: 2px; color: var(--ink); font-size: 13px;
-  background: linear-gradient(135deg, var(--paper-light), var(--paper));
-  border: 1.5px solid var(--brass-dark); border-radius: 4px; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
-  transition: transform 0.12s ease;
+.cd-chart, .cd-routes { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.cd-curl { position: absolute; display: block; transform-origin: 70% 30%; animation: cd-curl 7s ease-in-out infinite; z-index: 1; }
+@keyframes cd-curl { 0%, 100% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(-1.4deg) scale(1.035); } }
+.cd-markers { position: absolute; inset: 0; z-index: 2; }
+
+/* A battle: the miniature, its name and stars. The button is the hit area
+   around the piece and its label; .cd-anchor sits on the chart position. */
+.cd-marker {
+  position: absolute; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: inherit;
+  width: calc(var(--size) * 0.7); height: calc(var(--size) * 0.78);
+  margin-left: calc(var(--size) * -0.35); margin-top: calc(var(--size) * -0.64);
+  -webkit-tap-highlight-color: transparent;
 }
-.chart-card-btn:hover:not(:disabled) { transform: translateY(-2px); background: var(--paper-light); }
-.chart-card-btn:disabled { cursor: default; filter: grayscale(0.6); opacity: 0.85; }
-.card-above .chart-card-btn { right: -30px; bottom: 18px; }
-.card-right .chart-card-btn { left: 18px; top: -60px; }
-.card-below .chart-card-btn { left: -115px; top: 18px; }
-.b-name { font-size: 17px; font-weight: bold; font-variant: small-caps; }
-.b-place { font-style: italic; color: var(--ink-soft); }
-.b-note { margin: 3px 0; line-height: 1.3; }
-.b-go { align-self: flex-end; font-weight: bold; color: var(--red); font-variant: small-caps; font-size: 15px; }
-.lock { color: var(--ink-soft); font-style: italic; }
+.cd-marker:focus { outline: none; }
+.cd-anchor { position: absolute; left: calc(var(--size) * 0.35); top: calc(var(--size) * 0.64); width: 0; height: 0; }
+.cd-piece-wrap { position: absolute; left: 0; top: 0; }
+.cd-piece, .cd-piece-shadow { position: absolute; display: block; pointer-events: none; transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.4s, filter 0.4s; }
+.cd-piece-shadow { opacity: 0.85; }
+.cd-marker.is-hover .cd-piece, .cd-marker:focus-visible .cd-piece {
+  transform: translateY(calc(var(--size) * -0.075)) scale(1.07);
+  filter: drop-shadow(0 0 calc(var(--size) * 0.06) rgba(255, 196, 100, 0.9)) brightness(1.1);
+}
+.cd-marker.is-hover .cd-piece-shadow, .cd-marker:focus-visible .cd-piece-shadow { transform: translate(calc(var(--size) * -0.04), calc(var(--size) * 0.035)) scale(1.05); opacity: 0.5; }
+.cd-marker.is-locked .cd-piece { filter: saturate(0.6) brightness(0.92); }
+.cd-ring {
+  position: absolute; left: calc(var(--size) * -0.36); top: calc(var(--size) * -0.17);
+  width: calc(var(--size) * 0.72); height: calc(var(--size) * 0.34); border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 206, 120, 0.55), rgba(255, 190, 90, 0.18) 55%, rgba(255, 190, 90, 0) 72%);
+  opacity: 0; transition: opacity 0.4s;
+}
+.cd-marker.is-open .cd-ring { animation: cd-pulse 2.8s ease-in-out infinite; }
+.cd-marker.is-hover .cd-ring, .cd-marker:focus-visible .cd-ring, .cd-marker.is-focus .cd-ring { opacity: 1; animation: none; }
+@keyframes cd-pulse { 0%, 100% { opacity: 0.15; transform: scale(0.92); } 50% { opacity: 0.85; transform: scale(1.06); } }
+
+.cd-label {
+  position: absolute; white-space: nowrap; line-height: 1.04; pointer-events: none; color: #2a1709;
+  text-shadow: 0 0 2px rgba(242, 230, 200, 1), 0 0 5px rgba(242, 230, 200, 0.95), 0 0 10px rgba(242, 230, 200, 0.7);
+  transition: transform 0.35s ease, color 0.35s;
+}
+.label-below .cd-label { left: 0; top: calc(var(--size) * 0.17); transform: translateX(-50%); text-align: center; }
+.label-left .cd-label { right: calc(var(--size) * 0.5); top: calc(var(--size) * -0.28); text-align: right; }
+.label-right .cd-label { left: calc(var(--size) * 0.48); top: calc(var(--size) * -0.3); text-align: left; }
+.cd-num { display: block; font-size: calc(var(--size) * 0.11); letter-spacing: 0.3em; color: #8e2418; margin-bottom: 0.15em; }
+.cd-name { display: block; font-size: calc(var(--size) * 0.165); letter-spacing: 0.06em; font-variant: small-caps; font-weight: 600; }
+.cd-year { display: block; font-style: italic; font-size: calc(var(--size) * 0.115); color: #4a3220; margin-top: 0.1em; }
+.cd-stars { display: inline-flex; gap: 0.1em; margin-top: 0.25em; font-size: calc(var(--size) * 0.115); }
+.is-grand .cd-name { font-size: calc(var(--size) * 0.175); letter-spacing: 0.09em; }
+.is-grand .cd-num { color: #7a1c12; }
+.cd-marker.is-locked .cd-label { color: #4e4236; }
+.cd-marker.is-locked .cd-num { color: #6e6052; }
+.cd-marker.is-hover .cd-label, .cd-marker:focus-visible .cd-label { color: #5a1408; }
+.cd-marker.shake .cd-anchor { animation: cd-shake 0.45s ease; }
+@keyframes cd-shake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
+
+.cd-star { display: inline-block; width: 1em; height: 1em; }
+.cd-star svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cd-star path { fill: rgba(120, 96, 60, 0.18); stroke: rgba(80, 56, 28, 0.55); stroke-width: 1.3; stroke-linejoin: round; }
+.cd-star.on path { fill: #d2a238; stroke: #6a4810; }
+.cd-star.on svg { filter: drop-shadow(0 0.5px 0 rgba(255, 238, 170, 0.9)); }
+
+/* The dispatch: the orders for the battle in view. */
+.cd-dispatch {
+  position: absolute; box-sizing: border-box; z-index: 3; overflow: hidden;
+  padding: calc(30px * var(--u)) calc(30px * var(--u)) calc(24px * var(--u));
+  transform: rotate(1.4deg); transform-origin: 30% 10%;
+  filter: drop-shadow(calc(-12px * var(--u)) calc(16px * var(--u)) calc(14px * var(--u)) rgba(0, 0, 0, 0.6));
+}
+.cd-dispatch-paper { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cd-dispatch-body { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.cd-swap .cd-dispatch-body { animation: cd-fade 0.4s ease; }
+@keyframes cd-fade { from { opacity: 0.15; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.cd-d-head { font-variant: small-caps; letter-spacing: 0.22em; font-size: max(11px, calc(14px * var(--u))); color: #7d2218; }
+.cd-d-from { font-style: italic; font-size: max(10px, calc(12.5px * var(--u))); color: #5a4630; margin-top: 2px; }
+.cd-d-campaign { margin-top: calc(18px * var(--u)); font-size: max(11px, calc(13px * var(--u))); letter-spacing: 0.28em; text-transform: uppercase; color: #5a4630; }
+.cd-d-name { margin: calc(4px * var(--u)) 0 0; font-weight: 400; font-size: max(24px, calc(42px * var(--u))); line-height: 1.05; letter-spacing: 0.04em; color: #24150a; }
+.cd-d-place { font-style: italic; font-size: max(12px, calc(15.5px * var(--u))); color: #4a3220; margin-top: calc(4px * var(--u)); }
+.cd-d-rule { width: 70%; height: 1px; margin: calc(14px * var(--u)) 0; background: linear-gradient(90deg, transparent, rgba(60, 38, 18, 0.7), transparent); position: relative; }
+.cd-d-rule span { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; background: #8e2418; transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 0 3px #efe3c6; }
+.cd-d-note { margin: 0; font-style: italic; font-size: max(13px, calc(17px * var(--u))); line-height: 1.42; color: #2e1d0e; max-width: 30em; }
+.cd-d-stars { display: flex; gap: 6px; margin-top: calc(14px * var(--u)); font-size: max(18px, calc(26px * var(--u))); min-height: 1em; }
+.cd-d-status { margin-top: calc(6px * var(--u)); font-size: max(11px, calc(13.5px * var(--u))); color: #5a4630; }
+.cd-seal-btn {
+  margin-top: calc(14px * var(--u)); display: flex; flex-direction: column; align-items: center; gap: 2px;
+  background: none; border: 0; padding: 4px 10px; cursor: pointer; font: inherit; color: #8e2418;
+}
+.cd-seal { width: calc(86px * var(--u)); height: calc(86px * var(--u)); min-width: 54px; min-height: 54px; display: block;
+  filter: drop-shadow(-2px 3px 3px rgba(40, 10, 0, 0.45)); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.3s; }
+.cd-seal-label { font-variant: small-caps; letter-spacing: 0.14em; font-size: max(14px, calc(19px * var(--u))); font-weight: 600; }
+.cd-seal-btn:hover:not(:disabled) .cd-seal, .cd-seal-btn:focus-visible .cd-seal { transform: scale(1.08) rotate(-6deg); filter: drop-shadow(-3px 5px 5px rgba(40, 10, 0, 0.5)) drop-shadow(0 0 8px rgba(255, 190, 90, 0.7)); }
+.cd-seal-btn:hover:not(:disabled) .cd-seal-label { color: #b02a1c; }
+.cd-seal-btn:focus-visible { outline: 1px dashed rgba(120, 30, 20, 0.6); outline-offset: 2px; }
+.cd-seal-btn:disabled { cursor: default; color: #6e6052; }
+.cd-d-sign { margin-top: calc(10px * var(--u)); font-family: var(--d-script); font-style: italic; font-size: max(12px, calc(16px * var(--u))); color: #3a2716; }
+.cd-dispatch.narrow { transform: none; padding: 14px 18px; overflow-y: auto; }
+.cd-dispatch.narrow .cd-d-from, .cd-dispatch.narrow .cd-d-sign { display: none; }
+.cd-dispatch.narrow .cd-d-campaign { margin-top: 6px; }
+
+/* The candle's flame, its light on the desk, dust, the vignette. */
+.cd-flame { position: absolute; pointer-events: none; z-index: 4; }
+.cd-flame i, .cd-flame b { position: absolute; left: 50%; bottom: 0; border-radius: 50% 50% 46% 46% / 64% 64% 36% 36%; transform-origin: 50% 100%; }
+.cd-flame i {
+  width: 70%; height: 100%; margin-left: -35%;
+  background: radial-gradient(ellipse 50% 60% at 50% 70%, #fffbe8 0, #ffe08a 30%, #ff9a2e 62%, rgba(220, 70, 10, 0) 100%);
+  filter: blur(0.6px); animation: cd-flicker 0.17s infinite alternate ease-in-out, cd-sway 3.1s infinite ease-in-out;
+  box-shadow: 0 0 calc(30px * var(--u)) calc(10px * var(--u)) rgba(255, 170, 60, 0.45);
+}
+.cd-flame b { width: 26%; height: 30%; margin-left: -13%; bottom: 2%; background: radial-gradient(ellipse, rgba(120, 150, 255, 0.75), rgba(120, 150, 255, 0) 70%); }
+@keyframes cd-flicker { from { transform: scaleY(1) scaleX(1); opacity: 0.95; } to { transform: scaleY(1.07) scaleX(0.95); opacity: 1; } }
+@keyframes cd-sway { 0%, 100% { margin-left: -35%; } 30% { margin-left: -38%; } 60% { margin-left: -33%; } }
+.cd-glow {
+  position: absolute; inset: 0; pointer-events: none; z-index: 5; mix-blend-mode: screen; will-change: transform, opacity;
+  background: radial-gradient(circle at var(--lx, 85%) var(--ly, 8%), rgba(255, 190, 110, 0.42) 0, rgba(255, 160, 80, 0.16) 22%, rgba(255, 140, 60, 0.05) 50%, rgba(0, 0, 0, 0) 75%);
+}
+.cd-dust { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; mix-blend-mode: screen; }
+.cd-vignette {
+  position: absolute; inset: 0; pointer-events: none; z-index: 6;
+  background:
+    radial-gradient(ellipse 95% 95% at var(--lx, 85%) var(--ly, 10%), rgba(0, 0, 0, 0) 55%, rgba(6, 2, 0, 0.22) 85%, rgba(6, 2, 0, 0.45) 100%),
+    radial-gradient(ellipse 80% 80% at 46% 50%, rgba(0, 0, 0, 0) 62%, rgba(6, 2, 0, 0.5) 100%);
+}
+.cd-curtain { position: absolute; inset: 0; background: #050200; pointer-events: none; z-index: 9; opacity: 0; }
+
+/* Navigation: small engraved brass plates, and the star tally by its medal. */
+.cd-nav { position: absolute; left: calc(22px * var(--u)); top: calc(16px * var(--u)); display: flex; gap: calc(12px * var(--u)); z-index: 8; }
+.cd-plaque {
+  position: relative; cursor: pointer; font-family: var(--d-serif); font-variant: small-caps; letter-spacing: 0.14em;
+  font-size: max(13px, calc(16px * var(--u))); color: #3a2406; padding: calc(6px * var(--u)) calc(20px * var(--u)) calc(7px * var(--u));
+  border: 1px solid #4a3008; border-radius: 3px;
+  background: linear-gradient(180deg, #f6dc94 0%, #d8ac52 40%, #a8782a 72%, #7a5418 100%);
+  box-shadow: 0 calc(4px * var(--u)) calc(8px * var(--u)) rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 250, 220, 0.75), inset 0 -1px 0 rgba(60, 36, 4, 0.5);
+  text-shadow: 0 1px 0 rgba(255, 240, 190, 0.65);
+  transition: transform 0.2s, filter 0.2s;
+}
+.cd-plaque::before, .cd-plaque::after {
+  content: ""; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff2c0, #8a6020 70%); box-shadow: 0 0 0 1px rgba(60, 36, 4, 0.5);
+}
+.cd-plaque::before { left: 6px; }
+.cd-plaque::after { right: 6px; }
+.cd-plaque:hover, .cd-plaque:focus-visible { transform: translateY(-1px); filter: brightness(1.1); outline: none; }
+.cd-plaque-arrow { font-size: 1.2em; line-height: 0; }
+.cd-tally { position: absolute; z-index: 8; display: flex; align-items: center; gap: calc(10px * var(--u)); color: #f2e2b8; pointer-events: none; }
+.cd-medal { width: calc(44px * var(--u)); height: calc(76px * var(--u)); min-width: 26px; min-height: 45px; filter: drop-shadow(-3px 5px 4px rgba(0, 0, 0, 0.6)); }
+.cd-tally-n { display: block; font-size: max(16px, calc(24px * var(--u))); color: #f0cf7e; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8); letter-spacing: 0.04em; }
+.cd-tally-n span { font-size: 0.7em; color: #e8d8b0; font-style: italic; }
+.cd-tally-cap { display: block; font-variant: small-caps; letter-spacing: 0.2em; font-size: max(10px, calc(13px * var(--u))); color: rgba(242, 226, 184, 0.85); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+
+/* Arriving: the view settles over the desk, the miniatures are set down,
+   the dispatch is laid beside the chart. */
+.cd-entered .cd-curtain { animation: cd-curtain 1.5s ease-out both; }
+.cd-entered .cd-scene { animation: cd-settle 2s cubic-bezier(0.16, 0.84, 0.3, 1) both; }
+.cd-entered .cd-anchor { animation: cd-drop 0.75s cubic-bezier(0.3, 1.4, 0.5, 1) var(--delay, 1s) both; }
+.cd-entered .cd-dispatch { animation: cd-lay 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) 0.7s both; }
+.cd-entered .cd-nav, .cd-entered .cd-tally { animation: cd-curtain-in 1s ease 1.1s both; }
+@keyframes cd-curtain { from { opacity: 1; } to { opacity: 0; } }
+@keyframes cd-curtain-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cd-settle { from { transform: perspective(1800px) translateY(-4%) rotateX(14deg) scale(1.16); } to { transform: none; } }
+@keyframes cd-drop { 0% { opacity: 0; transform: translateY(calc(var(--size) * -0.4)) scale(1.15); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes cd-lay { from { opacity: 0; transform: translate(30%, -6%) rotate(7deg); } to { opacity: 1; transform: rotate(1.4deg); } }
+.cd-entered .cd-dispatch.narrow { animation-name: cd-curtain-in; }
+.cd-still *, .cd-still *::before, .cd-still *::after { animation: none !important; transition: none !important; }
+
+#screen-select #sandbox-pick { position: fixed; z-index: 20; }
+
 .star { color: rgba(90, 70, 40, 0.3); font-size: 18px; }
 .star.on { color: #c9961e; text-shadow: 0 0 1px var(--ink), 0 1px 0 rgba(255, 240, 180, 0.8); }
 
@@ -463,8 +620,6 @@ button.signal.active .signal-flags i { animation: flutter 0.8s ease-in-out infin
 @media (max-width: 900px) {
   #board { flex-direction: column; }
   #side { width: 100%; }
-  .chart-card-btn { width: 170px; font-size: 12px; }
-  .b-note { display: none; }
 }
 
 /* ---------- version 2 interface ---------- */
