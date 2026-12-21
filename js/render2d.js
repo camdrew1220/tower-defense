@@ -244,9 +244,8 @@
     if (!rr || rr.map !== map) {
       rr = rd.route = { map: map, main: R.routeEnds(map, map.path), raider: map.raiderPath ? R.routeEnds(map, map.raiderPath) : null };
     }
-    var building = state.phase === "build";
     var trail = R.showGhost(state) ? drawGhost2d(g, R.ghostType(state), map.path, rr.main, time, 0, null) : null;
-    drawChevrons(g, map.path, rr.main, time, "255,240,200", building ? 0.45 : 0.2, trail);
+    drawChevrons(g, map.path, rr.main, time, "255,240,200", Math.max(0.08, R.laneLevel(state, false) * 1.3), trail);
     if (rr.raider && R.showRaiderRoute(state)) {
       var rTrail = R.raidersNext(state) ? drawGhost2d(g, "raider", map.raiderPath, rr.raider, time, 1.2, "#ff5a3c") : null;
       drawChevrons(g, map.raiderPath, rr.raider, time, "255,90,60", 0.5, rTrail);
