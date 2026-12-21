@@ -1,0 +1,116 @@
+// route.js: where the enemy comes from and the way it sails, for the
+// renderers to mark on the water. Pure logic (no drawing), runs in Node.
+//   routeEnds(map, path): where a route enters and leaves the map.
+//   marks(path, opts): drifting chevrons along a route.
+//   ghost(path, t, opts): the preview ship's place on its loop.
+//   showGhost(state), raidersNext(state), showRaiderRoute(state): when.
+(function () {
+  "use strict";
+  var mapApi = typeof module !== "undefined" ? require("./map.js") : window.EE.map;
+
+  function inside(map, p, margin) {
+    margin = margin || 0;
+    return p.x >= margin && p.y >= margin && p.x <= map.cols - margin && p.y <= map.rows - margin;
+  }
+
+  // Distance along the path where it first comes onto the map, and where it
+  // last leaves it, each a little inside the edge so markers stay in view.
+  function routeEnds(map, path, margin) {
+    path = path || map.path;
+    margin = margin === undefined ? 0.35 : margin;
+    var step = 0.05, enter = 0, leave = path.length, d;
+    for (d = 0; d <= path.length; d += step) {
+      if (inside(map, mapApi.positionAt(path, d), margin)) { enter = d; break; }
+    }
+    for (d = path.length; d >= 0; d -= step) {
+      if (inside(map, mapApi.positionAt(path, d), margin)) { leave = d; break; }
+    }
+    var a = mapApi.positionAt(path, enter), b = mapApi.positionAt(path, leave);
+    return {
+      enter: enter, leave: leave,
+      entry: { x: a.x, y: a.y, angle: a.angle },
+      exit: { x: b.x, y: b.y, angle: b.angle }
+    };
+  }
+
+  // Heading at a distance, eased round corners so chevrons swing through a
+  // bend instead of snapping.
+  function headingAt(path, d, ease) {
+    var a = mapApi.positionAt(path, Math.max(0, d - ease)), b = mapApi.positionAt(path, Math.min(path.length, d + ease));
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) return mapApi.positionAt(path, d).angle;
+    return Math.atan2(b.y - a.y, b.x - a.x);
+  }
+
+  // Chevrons every `spacing` tiles between the route's ends, slid forward by
+  // `offset` (the renderer passes time × speed so they drift with the flow).
+  // Each mark has x, y, angle, dist and fade (0 at the ends, 1 in the middle).
+  function marks(path, opts) {
+    opts = opts || {};
+    var spacing = opts.spacing || 0.75;
+    var from = opts.from || 0, to = opts.to === undefined ? path.length : opts.to;
+    var fadeLen = opts.fadeLen === undefined ? 0.8 : opts.fadeLen;
+    var off = ((opts.offset || 0) % spacing + spacing) % spacing;
+    var out = [];
+    for (var d = from + off; d <= to; d += spacing) {
+      var p = mapApi.positionAt(path, d);
+      var fade = fadeLen > 0 ? Math.max(0, Math.min(1, (d - from) / fadeLen, (to - d) / fadeLen)) : 1;
+      out.push({ x: p.x, y: p.y, angle: headingAt(path, d, 0.35), dist: d, fade: fade });
+    }
+    return out;
+  }
+
+  var GHOST = { speed: 4, rest: 1.6, fade: 0.6 };
+
+  // The preview ship sails from `from` to `to` at `speed` tiles/s, waits
+  // `rest` seconds, and goes again. alpha fades it in and out at the ends.
+  function ghost(path, t, opts) {
+    opts = opts || {};
+    var speed = opts.speed || GHOST.speed, rest = opts.rest === undefined ? GHOST.rest : opts.rest;
+    var from = opts.from || 0, to = opts.to === undefined ? path.length : opts.to;
+    var run = (to - from) / speed, cycle = run + rest;
+    var k = ((t % cycle) + cycle) % cycle;
+    if (k >= run) return { visible: false, dist: to, alpha: 0 };
+    var d = from + k * speed;
+    var p = mapApi.positionAt(path, d);
+    var fadeT = opts.fade === undefined ? GHOST.fade : opts.fade;
+    var alpha = Math.max(0, Math.min(1, k / fadeT, (run - k) / fadeT));
+    return { visible: true, x: p.x, y: p.y, angle: headingAt(path, d, 0.3), dist: d, alpha: alpha };
+  }
+
+  function nextWave(state) {
+    return state.waves && state.waves[state.waveIndex + 1];
+  }
+
+  // The ghost ship sails before the first wave of a battle only.
+  function showGhost(state) {
+    return !state.sandbox && state.phase === "build" && state.waveIndex === -1 && !!nextWave(state);
+  }
+
+  // Ship type the ghost should look like: the first ship of the next wave.
+  function ghostType(state) {
+    var w = nextWave(state);
+    var g = w && w.groups && w.groups[0];
+    return g ? g.type : "gunboat";
+  }
+
+  function hasRaider(wave) {
+    return !!(wave && wave.groups && wave.groups.some(function (g) { return g.type === "raider"; }));
+  }
+
+  function raidersNext(state) {
+    return !state.sandbox && state.phase === "build" && hasRaider(nextWave(state));
+  }
+
+  // The Raiders' shortcut shows while one is afloat, and between waves when
+  // the next wave brings them.
+  function showRaiderRoute(state) {
+    return state.enemies.some(function (e) { return e.raider; }) || raidersNext(state);
+  }
+
+  var api = {
+    GHOST: GHOST, routeEnds: routeEnds, marks: marks, ghost: ghost, headingAt: headingAt,
+    showGhost: showGhost, ghostType: ghostType, raidersNext: raidersNext, showRaiderRoute: showRaiderRoute
+  };
+  if (typeof window !== "undefined") (window.EE = window.EE || {}).route = api;
+  if (typeof module !== "undefined") module.exports = api;
+})();

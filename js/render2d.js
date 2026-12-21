@@ -166,6 +166,95 @@
     for (var i = 1; i < pts.length; i++) g.lineTo(pts[i].x * TS, pts[i].y * TS);
   }
 
+  // ---------- the enemy's route (logic in route.js) ----------
+
+  function drawChevrons(g, path, ends, time, rgb, level, trail) {
+    var marks = EE.route.marks(path, { spacing: 0.7, from: ends.enter, to: ends.leave, offset: time * 0.55, fadeLen: 0.9 });
+    var w = TS * 0.13;
+    marks.forEach(function (m) {
+      var a = level * m.fade;
+      if (trail !== null) {
+        var behind = trail - m.dist;
+        if (behind > -0.4 && behind < 4) a += (behind < 0 ? (behind + 0.4) / 0.4 : 1 - behind / 4) * 0.6 * m.fade;
+      }
+      if (a <= 0.01) return;
+      g.save();
+      g.translate(m.x * TS, m.y * TS); g.rotate(m.angle);
+      g.strokeStyle = "rgba(" + rgb + "," + Math.min(0.9, a).toFixed(3) + ")";
+      g.lineWidth = 2.5; g.lineCap = "round"; g.lineJoin = "round";
+      g.beginPath(); g.moveTo(-w, -w * 1.2); g.lineTo(w * 0.6, 0); g.lineTo(-w, w * 1.2); g.stroke();
+      g.restore();
+    });
+  }
+
+  function drawGhost2d(g, type, path, ends, time, delay, tint) {
+    var gp = EE.route.ghost(path, time - delay, { from: ends.enter, to: ends.leave });
+    if (!gp.visible) return null;
+    g.save();
+    g.globalAlpha = 0.45 * gp.alpha;
+    drawShip(g, type, gp.x * TS, gp.y * TS, gp.angle, time, 7);
+    if (tint) {
+      g.globalAlpha = 0.35 * gp.alpha; g.fillStyle = tint;
+      g.beginPath(); g.arc(gp.x * TS, gp.y * TS, TS * 0.35, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+    return gp.dist;
+  }
+
+  function drawEntryBuoy(g, p, time) {
+    var a = p.angle, x = (p.x + Math.cos(a) * 0.25 + Math.sin(a) * 0.42) * TS, y = (p.y + Math.sin(a) * 0.25 - Math.cos(a) * 0.42) * TS;
+    g.save();
+    g.translate(x, y + Math.sin(time * 1.7) * 1.2);
+    g.fillStyle = "#b0302a"; g.strokeStyle = "#3a2a1e"; g.lineWidth = 1;
+    g.beginPath(); g.arc(0, 0, 5, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = "#ece4d0"; g.beginPath(); g.arc(0, 0, 2.2, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "#3a2a1e"; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -16); g.stroke();
+    var wv = Math.sin(time * 5) * 1.2;
+    ["#1d3f8f", "#f4f1e8", "#c8282c"].forEach(function (col, i) {
+      g.fillStyle = col; g.fillRect(1 + i * 4, -16 + (i ? wv * i * 0.4 : 0), 4, 8);
+    });
+    g.restore();
+  }
+
+  function drawBoom(g, p, time) {
+    g.save();
+    g.translate(p.x * TS, p.y * TS); g.rotate(p.angle);
+    var half = TS * 0.55;
+    g.globalAlpha = 0.25 + 0.15 * Math.sin(time * 2.2);
+    g.fillStyle = "#ff3a24"; g.fillRect(-3, -half, 6, half * 2);
+    g.globalAlpha = 1;
+    for (var i = 0; i < 9; i++) {
+      var yy = -half + (i + 0.5) * (half * 2 / 9);
+      g.fillStyle = i % 2 ? "#2a2a2a" : "#b8302a";
+      g.fillRect(-2.5, yy - 2.2 + Math.sin(time * 2 + i) * 0.6, 5, 4.4);
+    }
+    g.fillStyle = "#5a3a22";
+    [-1, 1].forEach(function (s) { g.beginPath(); g.arc(0, s * half, 4, 0, Math.PI * 2); g.fill(); });
+    g.fillStyle = "#b8302a";
+    [-1, 1].forEach(function (s) { g.beginPath(); g.arc(0, s * half, 2, 0, Math.PI * 2); g.fill(); });
+    g.restore();
+  }
+
+  function drawRoute(g, rd, state, time) {
+    var R = EE.route;
+    if (!R) return;
+    var map = state.map;
+    var rr = rd.route;
+    if (!rr || rr.map !== map) {
+      rr = rd.route = { map: map, main: R.routeEnds(map, map.path), raider: map.raiderPath ? R.routeEnds(map, map.raiderPath) : null };
+    }
+    var building = state.phase === "build";
+    var trail = R.showGhost(state) ? drawGhost2d(g, R.ghostType(state), map.path, rr.main, time, 0, null) : null;
+    drawChevrons(g, map.path, rr.main, time, "255,240,200", building ? 0.45 : 0.2, trail);
+    if (rr.raider && R.showRaiderRoute(state)) {
+      var rTrail = R.raidersNext(state) ? drawGhost2d(g, "raider", map.raiderPath, rr.raider, time, 1.2, "#ff5a3c") : null;
+      drawChevrons(g, map.raiderPath, rr.raider, time, "255,90,60", 0.5, rTrail);
+    }
+    drawEntryBuoy(g, rr.main.entry, time);
+    drawBoom(g, rr.main.exit, time);
+  }
+
   // ---------- ships ----------
 
   function smoothAngle(rd, enemy, dt) {
@@ -951,14 +1040,7 @@
     }
 
     drawWrecks(g, rd, dt, time);
-    // While a Raider is afloat, mark its shortcut across the shallows.
-    if (state.map.raiderPath && state.enemies.some(function (e) { return e.raider; })) {
-      g.save();
-      g.strokeStyle = "rgba(170, 50, 35, 0.45)"; g.lineWidth = 2; g.setLineDash([6, 8]);
-      g.lineDashOffset = -time * 12;
-      tracePath(g, state.map.raiderPath.points); g.stroke();
-      g.restore();
-    }
+    drawRoute(g, rd, state, time);
     state.enemies.forEach(function (e) {
       drawShip(g, e.type, e.x * TS, e.y * TS, smoothAngle(rd, e, dt), time, e.id);
     });
