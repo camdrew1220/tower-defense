@@ -131,12 +131,12 @@
     });
     var floats = [], n = 9;
     for (var i = 0; i < n; i++) {
-      var f = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.16, 8).rotateX(Math.PI / 2), i % 2 ? iron : red);
+      var f = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.15, 8).rotateX(Math.PI / 2), i % 2 ? iron : red);
       f.userData.z = -halfWidth + (i + 0.5) * (halfWidth * 2 / n);
       floats.push(f); g.add(f);
     }
     // A faint red stripe on the water marks the line itself.
-    var stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.16, halfWidth * 2).rotateX(-Math.PI / 2),
+    var stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.3, halfWidth * 2).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xff3a24, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
     stripe.renderOrder = 4;
     g.add(stripe);
@@ -157,7 +157,7 @@
         var c = m.clone();
         c.transparent = true; c.depthWrite = false; c.opacity = 0.4;
         if (c.color) c.color.lerp(tint, 0.55);
-        if (c.emissive) c.emissive.copy(tint).multiplyScalar(0.25);
+        if (c.emissive) c.emissive.copy(tint).multiplyScalar(0.45);
         c.userData = {};
         mats.push(c);
         return c;
@@ -187,7 +187,7 @@
     var gp = EE.route.ghost(path, time - delay, { from: ends.enter, to: ends.leave });
     obj.visible = gp.visible;
     if (!gp.visible) return null;
-    obj.userData.ghostMats.forEach(function (m) { m.opacity = 0.42 * gp.alpha; });
+    obj.userData.ghostMats.forEach(function (m) { m.opacity = 0.6 * gp.alpha; });
     obj.position.set(gp.x, 0, gp.y);
     if (obj.userData.lastDist === undefined || gp.dist < obj.userData.lastDist) obj.userData.heading = gp.angle; // new run: no swing
     obj.userData.lastDist = gp.dist;
@@ -226,7 +226,7 @@
     if (!R) return;
     var building = state.phase === "build";
     var k = Math.min(1, dt * 2.5);
-    R.level += ((building ? 0.55 : 0.22) - R.level) * k;
+    R.level += ((building ? 0.36 : 0.16) - R.level) * k;
 
     // Ghost before the first wave.
     var trail = null;
@@ -236,7 +236,7 @@
 
     if (R.lanes.raider) {
       var showR = EE.route.showRaiderRoute(state);
-      R.raiderLevel += ((showR ? 0.6 : 0) - R.raiderLevel) * k;
+      R.raiderLevel += ((showR ? 0.5 : 0) - R.raiderLevel) * k;
       var rTrail = null;
       if (EE.route.raidersNext(state)) rTrail = sailGhost(rd, "raiderGhost", "raider", COLOR_RAIDER, rd.map.raiderPath, R.lanes.raider.ends, time, dt, 1.2);
       else dropGhost(rd, "raiderGhost");
@@ -257,7 +257,7 @@
       f.position.set(0, seaH(wx, wz, time) + 0.02, z);
     });
     boom.userData.stripe.position.y = seaH(boom.position.x, boom.position.z, time) + LANE.lift;
-    boom.userData.stripe.material.opacity = 0.25 + 0.15 * Math.sin(time * 2.2);
+    boom.userData.stripe.material.opacity = 0.4 + 0.2 * Math.sin(time * 2.2);
   }
 
   var api = { init: init, update: update, LANE: LANE };
