@@ -1,7 +1,8 @@
 // render3d.js: the 3D battle view (Three.js). Reads game state, never changes it.
 // This is the core: it owns the WebGL renderer, scene, camera and the
 // per-frame sync of ships and batteries, and hands the rest to its parts:
-//   world3d (sea, land, light), ships3d and towers3d (models),
+//   world3d (sea, land, light), ships3d and towers3d (models, built from
+//   modelkit3d and hulls3d), wakes3d,
 //   effects3d (shot, smoke, splashes), overlay3d (health bars, text,
 //   build markers and range rings), camera3d (zoom, turn, reset).
 // World units are tiles: world x = tile x, world z = tile y, y is up,
@@ -99,7 +100,7 @@
       rd.gl.compile(rd.scene, rd.camera);
     } catch (err) { /* a missing model only costs the hitch it would have anyway */ }
     rd.scene.remove(tmp);
-    tmp.children.slice().forEach(function (o) { removeObj(tmp, o); });
+    tmp.children.slice().forEach(function (o) { removeObj(tmp, o); if (o.userData.set) EE.ships3d.release(o); });
   }
 
   // Frees GPU memory of a battle's scene (the WebGL renderer itself is kept).
@@ -171,11 +172,10 @@
     var seen = {};
     state.enemies.forEach(function (e) {
       var obj = rd.ships[e.id];
-      if (obj && obj.userData.ref !== e) { removeObj(rd.groups.ships, obj); obj = null; }
+      if (obj && obj.userData.ref !== e) { dropShip(rd, obj); obj = null; }
       if (!obj) {
         obj = EE.ships3d.create(e.type, e, rd);
         obj.userData.ref = e;
-        obj.userData.heading = e.angle;
         rd.ships[e.id] = obj;
         rd.groups.ships.add(obj);
       }
@@ -184,14 +184,27 @@
       EE.ships3d.update(obj, e, dt, time);
     });
     Object.keys(rd.ships).forEach(function (id) {
-      if (!seen[id]) { removeObj(rd.groups.ships, rd.ships[id]); delete rd.ships[id]; }
+      if (!seen[id]) { dropShip(rd, rd.ships[id]); delete rd.ships[id]; }
     });
     rd.sinking = rd.sinking.filter(function (obj) {
       var alive = EE.ships3d.sink(obj, dt, time);
-      if (!alive) removeObj(rd.groups.ships, obj);
+      if (!alive) dropShip(rd, obj);
       return alive;
     });
     if (EE.ships3d.frame) EE.ships3d.frame(rd, state, dt, time); // wakes, lanterns, sail motion
+  }
+
+  function dropShip(rd, obj) {
+    removeObj(rd.groups.ships, obj);
+    EE.ships3d.release(obj); // her materials go to the next ship
+  }
+
+  // Wipes what only the view knows about: wrecks, smoke, wakes.
+  function clearView(rd) {
+    rd.sinking.forEach(function (obj) { dropShip(rd, obj); });
+    rd.sinking = [];
+    EE.effects3d.clear(rd);
+    EE.wakes3d.clear(rd);
   }
 
   function syncTowers(rd, state, dt, time) {
@@ -224,12 +237,13 @@
   }
 
   function handleEvents(rd, events, state) {
+    if (rd.state !== state) { if (rd.state) clearView(rd); rd.state = state; } // a new battle on the same map
     events.forEach(function (e) {
+      if (e.type === "clearSea") clearView(rd); // the Sandbox swept the sea
       if (e.type === "sunk" && rd.ships[e.enemyId]) {
         // The model leaves the live set and plays its sinking.
         var obj = rd.ships[e.enemyId];
         delete rd.ships[e.enemyId];
-        obj.userData.sinkAge = 0;
         rd.sinking.push(obj);
       }
     });
@@ -244,7 +258,8 @@
     EE.world3d.update(rd, state, dt, time);
     syncShips(rd, state, dt, time);
     syncTowers(rd, state, dt, time);
-    if (EE.towers3d.syncFireships) EE.towers3d.syncFireships(rd, state, dt, time);
+    EE.towers3d.frame(rd, state, dt, time);
+    EE.towers3d.syncFireships(rd, state, dt, time);
     EE.effects3d.update(rd, state, dt, time);
     EE.route3d.update(rd, state, dt, time, view);
     EE.overlay3d.update(rd, state, view, dt, time);

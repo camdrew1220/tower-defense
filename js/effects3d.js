@@ -1,34 +1,43 @@
-// effects3d.js: shot in flight and combat effects in 3D: muzzle flashes,
-// thick cannon smoke that drifts on the battle's wind, shot trails, water
-// splashes on a miss, splinters on a hit, sparks and torn canvas from chain
-// shot, carronade bursts, and fire and smoke on burning ships.
-// Driven by state.events (see CLAUDE.md for the list) plus a few things read
-// each frame (shot in flight, burning or badly damaged ships, fireships).
-// Particles live in two pools drawn as one THREE.Points each (smoke and
-// spray with normal blending, flashes, fire and sparks additive), so a big
-// fight costs two draw calls. Expanding foam rings are small meshes.
+// effects3d.js: shot in flight and everything a fight throws up: muzzle
+// flashes, powder smoke drifting on the wind, splashes, splinters, sparks and
+// torn canvas, fires aboard, wreckage, and the sea closing over a lost ship.
+//
+// Driven by state.events (see CLAUDE.md) and by what is read each frame: shot
+// in flight, wounded ships, ships going down (rd.sinking), fireships. It never
+// writes to the game. Its Math.random() is its own affair: the rules use no
+// random numbers at all, so nothing here can change a battle.
+//
+// Everything is pooled and drawn in a handful of calls:
+//   smoke, glow, chips  particles, each pool one THREE.Points
+//   planks, casks       wreckage and timber, instanced, that falls and floats
+//   rings, plumes       foam rings and columns of water, instanced
+//   shot                balls, chain links and their streaks, instanced
+// When the pools fill in a big fight, decoration (extra smoke, chips, wreckage)
+// is thinned first; flashes, hits and damage smoke keep their share (some()).
 // Browser only.
 (function () {
   "use strict";
   var EE = window.EE;
 
-  var SHOT_SIZE = { marines: 0.035, carronade: 0.07, victory: 0.065, longgun: 0.055, chainshot: 0.05 };
-  var GUN_REACH = { marines: 0.24, carronade: 0.3, longgun: 0.42, chainshot: 0.32 };
+  var K = EE.modelkit3d;
+  var SHOT = { marines: 0.016, carronade: 0.072, victory: 0.06, longgun: 0.056, chainshot: 0.042 };
   var SIZE_BOOST = 1.8; // particle sizes below are in tiles before this boost
-  var HULL = { gunboat: 0.16, cutter: 0.16, longboat: 0.08, raider: 0.18, liner: 0.32, flagship: 0.42 };
 
   // ---------- shared textures and geometry ----------
 
   var res = null;
   function resources() {
     if (res) return res;
-    res = {
-      ball: new THREE.SphereGeometry(1, 8, 6),
-      ring: new THREE.RingGeometry(0.72, 1, 32).rotateX(-Math.PI / 2),
-      puff: puffTexture(), glow: glowTexture()
-    };
-    res.ball.userData.shared = true; res.ring.userData.shared = true;
+    res = { puff: puffTexture(), glow: glowTexture(), chip: chipTexture() };
     return res;
+  }
+
+  // A long angular sliver of oak.
+  function chipTexture() {
+    var cv = document.createElement("canvas"); cv.width = cv.height = 32;
+    var g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.beginPath(); g.moveTo(1, 17); g.lineTo(12, 11); g.lineTo(31, 13); g.lineTo(24, 18); g.lineTo(10, 21); g.fill();
+    return new THREE.CanvasTexture(cv);
   }
 
   function puffTexture() {
@@ -89,7 +98,7 @@
     "}"
   ].join("\n");
 
-  function Pool(rd, cap, additive) {
+  function Pool(rd, cap, additive, map) {
     var r = resources();
     this.cap = cap; this.next = 0;
     var F = function () { return new Float32Array(cap); };
@@ -109,7 +118,7 @@
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !additive
     });
-    mat.uniforms.uMap.value = additive ? r.glow : r.puff;
+    mat.uniforms.uMap.value = map || (additive ? r.glow : r.puff);
     this.points = new THREE.Points(geo, mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = additive ? 4 : 3;
@@ -131,6 +140,8 @@
     var c = o.color, c2 = o.color2 || c;
     this.cr[i] = c.r; this.cg[i] = c.g; this.cb[i] = c.b; this.c2r[i] = c2.r; this.c2g[i] = c2.g; this.c2b[i] = c2.b;
   };
+
+  Pool.prototype.clear = function () { this.life.fill(0); this.size.array.fill(0); this.wiped = true; };
 
   Pool.prototype.update = function (dt, wind) {
     var P = this.pos.array, C = this.col.array, S = this.size.array, R = this.rotA.array, live = 0;
@@ -154,224 +165,420 @@
       C[i * 4 + 3] = this.a0[i] * fi * (1 - t) * (1 - t * 0.3);
       R[i] = this.rot[i];
     }
-    if (live || this.live) {
+    if (live || this.live || this.wiped) {
+      this.wiped = false;
       this.pos.needsUpdate = true; this.col.needsUpdate = true; this.size.needsUpdate = true; this.rotA.needsUpdate = true;
     }
     this.live = live;
   };
 
+  // ---------- wreckage: planks, spars and casks ----------
+
+  var M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+  var ZERO = new THREE.Matrix4().makeScale(0, 0, 0), DIR = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0);
+
+  function instanced(rd, geo, mat, cap, order) {
+    var m = new THREE.InstancedMesh(geo, mat, cap);
+    m.frustumCulled = false; m.renderOrder = order || 0;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    for (var i = 0; i < cap; i++) m.setMatrixAt(i, ZERO);
+    m.count = 0;
+    rd.groups.effects.add(m);
+    return m;
+  }
+
+  // Pieces are thrown up, fall, float for a while and go under (or, on land, lie and fade).
+  function Bits(rd, geo, cap) {
+    this.mesh = instanced(rd, geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true }), cap);
+    this.mesh.setColorAt(0, C.setHex(0xffffff));
+    this.cap = cap; this.list = [];
+  }
+  Bits.prototype.spawn = function (o) { if (this.list.length >= this.cap) this.list.shift(); o.age = 0; o.rx = Math.random() * 6.28; o.ry = Math.random() * 6.28; o.rz = Math.random() * 6.28; this.list.push(o); };
+  Bits.prototype.update = function (rd, dt, wind) {
+    var m = this.mesh, n = 0, high = rd.fx.high;
+    this.list = this.list.filter(function (b) { b.age += dt; return b.age < b.life; });
+    this.list.forEach(function (b) {
+      var floor = b.land !== undefined ? b.land : sea(rd, b.x, b.z) + 0.006;
+      if (!b.down) {
+        b.vy -= 5.5 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+        b.rx += b.spin * dt; b.rz += b.spin * 0.7 * dt;
+        if (b.y <= floor && b.vy < 0) {
+          b.down = true; b.y = floor;
+          if (b.land === undefined && high && b.big) splash(rd, b.x, b.z, 0.32, true);
+        }
+      } else if (b.land === undefined) { // afloat: settles flat, drifts, bobs
+        var k = Math.exp(-dt * 1.6); b.vx *= k; b.vz *= k;
+        b.x += (b.vx + wind.x * 0.06) * dt; b.z += (b.vz + wind.z * 0.06) * dt; b.ry += b.spin * 0.05 * dt;
+        b.rx += (Math.round(b.rx / Math.PI) * Math.PI - b.rx) * Math.min(1, dt * 4); b.rz += (Math.round(b.rz / Math.PI) * Math.PI - b.rz) * Math.min(1, dt * 4);
+        b.y = floor;
+      }
+      var end = Math.min(1, (b.life - b.age) / 0.9), sc = b.land !== undefined ? end : 0.4 + 0.6 * end;
+      M.compose(P.set(b.x, b.y - (b.land === undefined ? (1 - end) * 0.05 : 0), b.z), Q.setFromEuler(E.set(b.rx, b.ry, b.rz)), S.set(b.sx * sc, b.sy * sc, b.sz * sc));
+      m.setMatrixAt(n, M); m.setColorAt(n, C.setHex(b.color)); n++;
+    });
+    if (n || m.count) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    m.count = n;
+  };
+
+  // ---------- foam rings and columns of water ----------
+
+  // Rings and plumes share a shader: instance colour times instance alpha.
+  function fadeMaterial(o) {
+    var m = new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, side: THREE.DoubleSide }, o || {}));
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = "attribute float aFade; varying float vFade;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvFade = aFade;");
+      sh.fragmentShader = "varying float vFade;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= vFade;");
+    };
+    m.customProgramCacheKey = function () { return "ee-fade"; };
+    return m;
+  }
+  // each(item, t) returns [height, opacity]; the matrix is set from item.
+  function Fading(rd, geo, cap, order, pose) {
+    this.mesh = instanced(rd, geo, fadeMaterial(), cap, order);
+    this.mesh.setColorAt(0, C.setHex(0xffffff));
+    this.fade = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute("aFade", this.fade);
+    this.cap = cap; this.list = []; this.pose = pose;
+  }
+  Fading.prototype.spawn = function (o) { if (this.list.length >= this.cap) this.list.shift(); o.age = 0; this.list.push(o); };
+  Fading.prototype.update = function (rd, dt) {
+    var m = this.mesh, n = 0, self = this;
+    this.list = this.list.filter(function (r) { r.age += dt; return r.age < r.life; });
+    this.list.forEach(function (r) {
+      self.fade.array[n] = self.pose(rd, r, r.age / r.life);
+      m.setMatrixAt(n, M); m.setColorAt(n, r.color); n++;
+    });
+    if (n || m.count) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; this.fade.needsUpdate = true; }
+    m.count = n;
+  };
+  function poseRing(rd, r, t) {
+    var s = r.size + r.grow * (1 - (1 - t) * (1 - t)), y = r.land !== undefined ? r.land : sea(rd, r.x, r.z) + 0.02;
+    M.makeScale(s, 1, s); M.setPosition(r.x, y, r.z);
+    return r.alpha * (1 - t);
+  }
+  function posePlume(rd, r, t) { // shoots up, hangs, collapses
+    var h = r.h * Math.sin(Math.min(1, t * 1.15 + 0.08) * Math.PI * 0.92), w = r.w * (0.55 + 0.75 * t);
+    M.makeRotationY(r.turn); M.scale(S.set(w, Math.max(0.001, h), w)); M.setPosition(r.x, sea(rd, r.x, r.z), r.z);
+    return 0.9 * (1 - t * t);
+  }
+  function plumeGeometry() { // a ragged, flaring crown of water
+    var pos = [], n = 9, i;
+    var pt = function (i, top) { var a = i / n * Math.PI * 2, r = top ? 1 : 0.42, y = top ? 0.72 + 0.28 * K.rand(i % n, 3) : 0; return [Math.cos(a) * r * (top ? 0.8 + 0.35 * K.rand(i % n, 9) : 1), y, Math.sin(a) * r]; };
+    for (i = 0; i < n; i++) { var a = pt(i), b = pt(i + 1), c = pt(i, 1), m = [Math.cos((i + 0.5) / n * 6.283) * 0.7, 0.42, Math.sin((i + 0.5) / n * 6.283) * 0.7]; [a, b, m, a, m, c, b, pt(i + 1, 1), m].forEach(function (p) { pos.push(p[0], p[1], p[2]); }); }
+    // and a jet up the middle
+    for (i = 0; i < 4; i++) { var q = i * Math.PI / 2; pos.push(Math.cos(q) * 0.3, 0, Math.sin(q) * 0.3, Math.cos(q + 1.6) * 0.3, 0, Math.sin(q + 1.6) * 0.3, 0, 1.25, 0); }
+    var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    return g;
+  }
+
   // ---------- setup ----------
 
   function init(rd) {
-    resources();
-    var high = rd.quality !== "low";
+    var r = resources(), high = rd.quality !== "low";
+    var streak = new THREE.CylinderGeometry(1, 0.05, 1, 6, 1, true); streak.rotateZ(-Math.PI / 2); streak.translate(-0.5, 0, 0); // from the ball (x 0) back to a point
     rd.fx = {
-      smoke: new Pool(rd, high ? 3600 : 1400, false),
-      glow: new Pool(rd, high ? 1600 : 700, true),
-      rings: [], pending: [], burn: {}, high: high, trailTick: 0, time: 0
+      smoke: new Pool(rd, high ? 3000 : 1100, false), glow: new Pool(rd, high ? 1500 : 600, true), chips: new Pool(rd, high ? 700 : 220, false, r.chip),
+      planks: new Bits(rd, new THREE.BoxGeometry(1, 1, 1), high ? 170 : 60), casks: new Bits(rd, new THREE.CylinderGeometry(0.42, 0.42, 1, 7), high ? 26 : 10),
+      rings: new Fading(rd, new THREE.RingGeometry(0.76, 1, 36).rotateX(-Math.PI / 2), 70, 2, poseRing),
+      plumes: new Fading(rd, plumeGeometry(), 44, 3, posePlume),
+      balls: instanced(rd, new THREE.SphereGeometry(1, 10, 7), new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.38, metalness: 0.5, emissive: 0x30261c, emissiveIntensity: 0.4 }), 220),
+      links: instanced(rd, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x3a3b40, roughness: 0.4, metalness: 0.6 }), 60),
+      streaks: instanced(rd, streak, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false }), 160, 3),
+      pending: [], burn: {}, high: high, trailTick: 0, time: 0, load: 0, slow: 0, lastReal: 0
     };
-    rd.shots = new Map(); // projectile object -> mesh
-    rd.shotMat = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.4, metalness: 0.6 });
-    rd.shotMat.userData.shared = true;
+    rd.fx.streaks.setColorAt(0, C.setHex(0xffffff));
+    rd.shots = new Map(); // projectile -> where it left the gun
     // One light that flares with the biggest gun of the moment.
     var flash = new THREE.PointLight(0xffb060, 0, 3.5, 2);
     rd.groups.effects.add(flash);
     rd.fx.flash = flash;
   }
 
-  // ---------- helpers ----------
-
-  var tmpC = new THREE.Color(), V = new THREE.Vector3();
-  function col(hex) { return new THREE.Color(hex); }
-  function rnd(a, b) { return a + Math.random() * (b - a); }
-  function env(rd) { return rd.env || { wind: { x: 0.3, z: 0 }, smoke: col(0xffffff), night: 0 }; }
-  function lit(rd, hex) { return col(hex).multiply(env(rd).smoke); }
-  function sea(rd, x, z) { return EE.world3d.seaHeight(x, z, rd.time || 0); }
-  function later(rd, delay, fn) { if (delay <= 0) fn(); else rd.fx.pending.push({ at: rd.fx.time + delay, fn: fn }); }
-  function n(rd, count) { return rd.fx.high ? count : Math.max(1, Math.ceil(count / 2)); }
-
-  function ring(rd, x, y, z, color, size, grow, life, opacity) {
-    var m = new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: opacity, depthWrite: false });
-    var mesh = new THREE.Mesh(res.ring, m);
-    mesh.position.set(x, y, z); mesh.scale.setScalar(size); mesh.renderOrder = 2;
-    rd.groups.effects.add(mesh);
-    rd.fx.rings.push({ mesh: mesh, age: 0, life: life, size: size, grow: grow, fade: opacity, water: y < 0.1 });
+  // Wipes everything: a new battle, a reset or a cleared sea starts clean.
+  function clear(rd) {
+    var fx = rd.fx;
+    [fx.smoke, fx.glow, fx.chips].forEach(function (p) { p.clear(); });
+    [fx.planks, fx.casks, fx.rings, fx.plumes].forEach(function (p) { p.list = []; });
+    fx.pending = []; fx.burn = {}; fx.flash.intensity = 0; rd.shots.clear();
   }
 
+  // ---------- helpers ----------
+
+  var V = new THREE.Vector3(), colours = {};
+  function col(hex) { return colours[hex] || (colours[hex] = new THREE.Color(hex)); }
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function env(rd) { return rd.env || { wind: { x: 0.3, z: 0 }, smoke: col(0xffffff), night: 0 }; }
+  var litC = {}, litAt = -1;
+  function lit(rd, hex) { // a colour under this battle's light, worked out once a frame
+    if (litAt !== rd.fx.time) { litC = {}; litAt = rd.fx.time; }
+    return litC[hex] || (litC[hex] = col(hex).clone().multiply(env(rd).smoke));
+  }
+  function sea(rd, x, z) { return EE.world3d.seaHeight(x, z, rd.time || 0); }
+  function later(rd, delay, fn) { if (delay <= 0) fn(); else rd.fx.pending.push({ at: rd.fx.time + delay, fn: fn }); }
+  // How many of `count` to make. Low quality halves it; a crowded sky thins it
+  // further, decoration (deco) long before anything that tells the player something.
+  function some(rd, count, deco) {
+    var fx = rd.fx, k = fx.high ? 1 : 0.5;
+    k *= 1 - fx.load * (deco ? 0.85 : 0.35);
+    var v = count * k, whole = Math.floor(v);
+    return whole + (Math.random() < v - whole ? 1 : 0);
+  }
+  function ring(rd, x, z, size, grow, life, alpha, hex, land) { rd.fx.rings.spawn({ x: x, z: z, size: size, grow: grow, life: life, alpha: alpha, color: lit(rd, hex || 0xffffff).clone(), land: land }); }
   function lightFlash(rd, x, y, z, power) {
     var f = rd.fx.flash, nightBoost = 1 + env(rd).night * 1.5;
     if (f.intensity > power * nightBoost * 0.6) return; // a bigger flash is still showing
     f.position.set(x, y + 0.25, z);
     f.intensity = power * nightBoost;
   }
+  // A point of a ship's model in the world. p: { x, y, z } in the model's axes.
+  function shipPoint(obj, p) { return obj.userData.body.localToWorld(V.set(p.x, p.y, p.z)); }
 
   // ---------- recipes ----------
 
+  // Powder smoke blown out along (dx, dz), spreading and drifting.
   function smokePuffs(rd, x, y, z, dx, dz, count, o) {
-    var fx = rd.fx, base = o.tint || 0xe9e4da;
-    for (var i = 0; i < n(rd, count); i++) {
-      var sp = rnd(o.speed * 0.4, o.speed), spread = 0.35;
-      var a = Math.atan2(dz, dx) + rnd(-spread, spread);
-      fx.smoke.spawn({ x: x + rnd(-0.03, 0.03), y: y + rnd(-0.02, 0.04), z: z + rnd(-0.03, 0.03),
-        vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(0.05, 0.22), drag: 2.6, wind: 1,
-        life: rnd(o.life * 0.7, o.life), size: o.size, grow: rnd(o.grow * 0.7, o.grow), alpha: o.alpha,
-        fadeIn: 0.06, color: lit(rd, base), color2: lit(rd, 0xcfcac2) });
+    var fx = rd.fx, a0 = Math.atan2(dz, dx), aim = dx || dz, sp0 = o.speed, wide = o.spread || 0.35;
+    for (var i = 0, c = some(rd, count, o.deco); i < c; i++) {
+      var f = Math.random(), sp = sp0 * (0.25 + 0.75 * f), a = aim ? a0 + rnd(-wide, wide) * (1.2 - f * 0.6) : Math.random() * 6.283;
+      fx.smoke.spawn({ x: x + rnd(-0.02, 0.02), y: y + rnd(-0.015, 0.03), z: z + rnd(-0.02, 0.02),
+        vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(0.04, 0.2) + (o.rise || 0), drag: o.drag || 2.6, wind: 1,
+        life: rnd(o.life * 0.65, o.life), size: o.size, grow: rnd(o.grow * 0.65, o.grow), alpha: o.alpha,
+        fadeIn: 0.05, color: lit(rd, o.tint || 0xf4efe4), color2: lit(rd, o.tint2 || 0xcbc6bd) });
     }
   }
 
-  function muzzleFlash(rd, x, y, z, dx, dz, size) {
-    var g = rd.fx.glow;
-    g.spawn({ x: x, y: y, z: z, life: 0.09, size: size, grow: size * 1.3, color: col(0xfff2c8), color2: col(0xff9a40), spin: 0 });
-    for (var i = 0; i < n(rd, 3); i++) {
-      var sp = rnd(1.5, 3.5) * size * 4;
-      g.spawn({ x: x, y: y, z: z, vx: dx * sp, vz: dz * sp, vy: rnd(-0.1, 0.2), drag: 9, life: rnd(0.08, 0.14),
-        size: size * 0.7, grow: size * 0.3, color: col(0xffc060), color2: col(0xff5010) });
+  // A tongue of flame: bright at the muzzle, long or broad to suit the gun.
+  function muzzleFlash(rd, x, y, z, dx, dz, size, long, broad) {
+    var g = rd.fx.glow, i;
+    g.spawn({ x: x + dx * size * 0.2, y: y, z: z + dz * size * 0.2, life: 0.1, size: size, grow: size * 1.35, color: col(0xfff4d0), color2: col(0xff9a30), spin: 0 });
+    for (i = 1; i <= 4; i++) g.spawn({ x: x + dx * i * long * 0.25, y: y, z: z + dz * i * long * 0.25, vx: dx * long * 2, vz: dz * long * 2, drag: 6, life: 0.075 + i * 0.012, size: size * (0.85 - i * 0.14), grow: size * 0.2, color: col(0xffd060), color2: col(0xff5a10), spin: 0 });
+    for (i = 0; i < some(rd, 5); i++) { // sparks of burning wad
+      var a = Math.atan2(dz, dx) + rnd(-broad, broad), sp = rnd(1.5, 4.5);
+      g.spawn({ x: x, y: y, z: z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(-0.1, 0.9), drag: 3, grav: 3, life: rnd(0.14, 0.32), size: 0.035, grow: 0.012, color: col(0xffd070), color2: col(0xff4a08) });
     }
   }
 
-  // Where a battery's shot leaves the gun.
+  // Where a battery's shot leaves the gun, once the gun has swung to it.
   function muzzlePoint(rd, e) {
-    var obj = rd.towers && rd.towers[e.towerId];
-    if (obj && obj.userData.muzzle) {
-      obj.updateMatrixWorld(true);
-      obj.userData.muzzle.getWorldPosition(V);
-      return { x: V.x, y: V.y, z: V.z };
-    }
-    var reach = GUN_REACH[e.towerType] || 0.3;
-    var h = EE.world3d.heightAt(rd, Math.floor(e.x), Math.floor(e.y));
-    return { x: e.x + Math.cos(e.angle) * reach, y: h + (e.towerType === "marines" ? 0.16 : 0.22), z: e.y + Math.sin(e.angle) * reach };
+    var obj = rd.towers && rd.towers[e.towerId], p = obj && EE.towers3d.fire(obj, e);
+    if (p) return { x: p.x, y: p.y, z: p.z };
+    return { x: e.x + Math.cos(e.angle) * 0.3, y: EE.world3d.heightAt(rd, Math.floor(e.x), Math.floor(e.y)) + 0.2, z: e.y + Math.sin(e.angle) * 0.3 };
   }
 
   function onFire(rd, e) {
     if (e.side) { broadside(rd, e); return; }
     var dx = Math.cos(e.angle), dz = Math.sin(e.angle), m = muzzlePoint(rd, e);
-    if (e.towerType === "marines") {
-      rd.fx.glow.spawn({ x: m.x, y: m.y, z: m.z, life: 0.07, size: 0.16, grow: 0.2, color: col(0xfff0b0), color2: col(0xffa040) });
-      smokePuffs(rd, m.x, m.y, m.z, dx, dz, 3, { speed: 0.7, life: 1.6, size: 0.08, grow: 0.36, alpha: 0.5 });
-      return;
+    switch (e.towerType) {
+      case "marines": // a sharp snap and a small puff
+        rd.fx.glow.spawn({ x: m.x, y: m.y, z: m.z, life: 0.07, size: 0.13, grow: 0.17, color: col(0xfff4c0), color2: col(0xffa040), spin: 0 });
+        rd.fx.glow.spawn({ x: m.x + dx * 0.05, y: m.y, z: m.z + dz * 0.05, vx: dx, vz: dz, life: 0.06, size: 0.08, grow: 0.04, color: col(0xffd070), spin: 0 });
+        smokePuffs(rd, m.x, m.y, m.z, dx, dz, 3, { speed: 0.8, life: 1.5, size: 0.06, grow: 0.26, alpha: 0.55 });
+        break;
+      case "carronade": // short, broad and heavy
+        muzzleFlash(rd, m.x, m.y, m.z, dx, dz, 0.42, 0.14, 0.7);
+        smokePuffs(rd, m.x, m.y, m.z, dx, dz, 9, { speed: 1.7, spread: 0.75, life: 2.6, size: 0.2, grow: 0.78, alpha: 0.72 });
+        smokePuffs(rd, m.x, m.y, m.z, dx, dz, 5, { speed: 0.7, spread: 1.2, life: 1.8, size: 0.12, grow: 0.5, alpha: 0.5, deco: true });
+        lightFlash(rd, m.x, m.y, m.z, 3.2);
+        break;
+      case "longgun": // a narrow jet, thrown far
+        muzzleFlash(rd, m.x, m.y, m.z, dx, dz, 0.3, 0.42, 0.16);
+        smokePuffs(rd, m.x, m.y, m.z, dx, dz, 11, { speed: 4.2, spread: 0.13, life: 3, size: 0.11, grow: 0.62, alpha: 0.62, drag: 3.2 });
+        lightFlash(rd, m.x, m.y, m.z, 3);
+        break;
+      default: // chain shot: a flash and a spray of sparks
+        muzzleFlash(rd, m.x, m.y, m.z, dx, dz, 0.27, 0.16, 0.5);
+        smokePuffs(rd, m.x, m.y, m.z, dx, dz, 7, { speed: 2, spread: 0.45, life: 2.4, size: 0.11, grow: 0.52, alpha: 0.55 });
+        lightFlash(rd, m.x, m.y, m.z, 2);
     }
-    var big = e.towerType === "longgun" ? 1.25 : e.towerType === "carronade" ? 1.1 : 0.9;
-    muzzleFlash(rd, m.x, m.y, m.z, dx, dz, 0.32 * big);
-    smokePuffs(rd, m.x, m.y, m.z, dx, dz, Math.round(9 * big), { speed: 2.2 * big, life: 3.4, size: 0.14, grow: 0.75 * big, alpha: 0.6 });
-    lightFlash(rd, m.x, m.y, m.z, 2.5 * big);
   }
 
-  // HMS Victory: a rippling broadside down one side.
+  // HMS Victory: a rolling broadside, bow to stern, along the side that fired.
+  // It is one shot to the game; the ripple is only how it is shown.
+  var RIPPLE = 0.42; // seconds from her bow gun to her stern gun
   function broadside(rd, e) {
-    var h = e.heading || 0, cx = Math.cos(h), cz = Math.sin(h);
-    var nx = -cz * e.side, nz = cx * e.side;
-    var y = sea(rd, e.x, e.y) + 0.12;
-    for (var k = -3; k <= 3; k++) {
-      (function (k) {
-        later(rd, (k + 3) * 0.045, function () {
-          var bx = e.x + cx * k * 0.13 + nx * 0.22, bz = e.y + cz * k * 0.13 + nz * 0.22;
-          muzzleFlash(rd, bx, y, bz, nx, nz, 0.26);
-          smokePuffs(rd, bx, y, bz, nx, nz, 5, { speed: 2.0, life: 3.6, size: 0.14, grow: 0.7, alpha: 0.55 });
-          if (k === 0) lightFlash(rd, bx, y, bz, 4);
-        });
-      })(k);
-    }
+    var h = e.heading || 0, cx = Math.cos(h), cz = Math.sin(h), nx = -cz * e.side, nz = cx * e.side, obj = rd.towers[e.towerId], N = rd.fx.high ? 11 : 7;
+    if (obj) EE.towers3d.fire(obj, e);
+    var y0 = sea(rd, e.x, e.y);
+    for (var k = 0; k < N; k++) (function (k) {
+      later(rd, k / (N - 1) * RIPPLE, function () {
+        var f = 0.5 - k / (N - 1), deck = (k * 2) % 3, along = f * 1.06, out = 0.235 - 0.05 * Math.abs(f) - deck * 0.012, y = y0 + 0.05 + deck * 0.062;
+        var x = e.x + cx * along + nx * out, z = e.y + cz * along + nz * out;
+        muzzleFlash(rd, x, y, z, nx, nz, 0.22, 0.16, 0.3);
+        rd.fx.glow.spawn({ x: x + cx * 0.05, y: y0 + 0.05 + ((deck + 1) % 3) * 0.062, z: z + cz * 0.05, life: 0.1, size: 0.15, grow: 0.2, color: col(0xffe090), color2: col(0xff7a20), spin: 0 });
+        smokePuffs(rd, x, y, z, nx, nz, 4.5, { speed: 2.3, spread: 0.3, life: 3.2, size: 0.13, grow: 0.62, alpha: 0.6 });
+        if (k % 3 === 0) lightFlash(rd, x, y, z, 3.6);
+      });
+    })(k);
   }
 
-  function splinters(rd, x, y, z, count, power) {
-    for (var i = 0; i < n(rd, count); i++) {
-      var a = Math.random() * Math.PI * 2, sp = rnd(0.6, 1.8) * power;
-      rd.fx.smoke.spawn({ x: x, y: y, z: z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(1.2, 2.6) * power,
-        grav: 6, life: rnd(0.6, 1), size: rnd(0.035, 0.06), alpha: 1, spin: rnd(-12, 12),
-        color: lit(rd, Math.random() < 0.5 ? 0x7a4a22 : 0xb88a58) });
+  // Oak splinters: angular slivers, and at full power a few whole planks.
+  function splinters(rd, x, y, z, count, power, planks) {
+    var fx = rd.fx, i, a, sp;
+    for (i = 0; i < some(rd, count); i++) {
+      a = Math.random() * 6.283; sp = rnd(0.4, 1.7) * power;
+      fx.chips.spawn({ x: x, y: y, z: z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(1, 2.6) * power, grav: 6, life: rnd(0.6, 1.1), size: rnd(0.045, 0.085), alpha: 1.6, spin: rnd(-14, 14), color: lit(rd, [0x8a5a2c, 0xc89a62, 0x5a3a20][i % 3]) });
     }
+    for (i = 0; i < some(rd, planks || 0, true); i++) plank(rd, x, y, z, power, 2.6);
+  }
+  function plank(rd, x, y, z, power, life, land) {
+    var a = Math.random() * 6.283, sp = rnd(0.3, 1.1) * power, long = Math.random() < 0.25;
+    rd.fx.planks.spawn({ x: x, y: y, z: z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(1.1, 2.2) * power, spin: rnd(-9, 9), life: rnd(life * 0.7, life), land: land, big: long,
+      sx: long ? rnd(0.18, 0.3) : rnd(0.06, 0.12), sy: long ? 0.014 : 0.01, sz: long ? 0.014 : rnd(0.018, 0.032), color: long ? 0x5a3d22 : [0x8a6238, 0x6b4526, 0xb98a55, 0x2a2018][Math.floor(Math.random() * 4)] });
   }
 
   function onHit(rd, e) {
-    var y = sea(rd, e.x, e.y) + 0.16;
-    if (e.towerType === "chainshot") {
-      for (var i = 0; i < n(rd, 10); i++) {
-        var a = Math.random() * Math.PI * 2, sp = rnd(1, 2.6);
-        rd.fx.glow.spawn({ x: e.x, y: y + 0.08, z: e.y, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(0.5, 1.8),
-          grav: 4, drag: 1, life: rnd(0.18, 0.34), size: 0.06, grow: 0.02, color: col(0xfff0b0), color2: col(0xff7020) });
-      }
-      for (var j = 0; j < n(rd, 6); j++) { // torn sailcloth fluttering down
-        var b = Math.random() * Math.PI * 2;
-        rd.fx.smoke.spawn({ x: e.x, y: y + 0.25, z: e.y, vx: Math.cos(b) * 0.6, vz: Math.sin(b) * 0.6, vy: rnd(0.4, 0.9),
-          grav: 1.2, drag: 2, wind: 0.6, life: rnd(1, 1.5), size: rnd(0.05, 0.08), alpha: 0.9, spin: rnd(-8, 8), color: lit(rd, 0xefe6cf) });
-      }
-      return;
+    var obj = rd.ships[e.enemyId], fx = rd.fx, x = e.x, z = e.y, y = sea(rd, x, z) + 0.16, i, a, sp;
+    if (obj) {
+      EE.ships3d.hit(obj, e);
+      var W = obj.userData.wounds, p = shipPoint(obj, W[Math.floor(Math.random() * W.length)]);
+      x = p.x; y = p.y; z = p.z;
     }
-    var marines = e.towerType === "marines";
-    splinters(rd, e.x, y, e.y, marines ? 4 : 10, marines ? 0.6 : 1);
-    if (!marines) {
-      smokePuffs(rd, e.x, y, e.y, 0, 0, 2, { speed: 0.2, life: 1.2, size: 0.1, grow: 0.3, alpha: 0.4, tint: 0x8a8076 });
-      rd.fx.glow.spawn({ x: e.x, y: y, z: e.y, life: 0.1, size: 0.2, grow: 0.3, color: col(0xffb060) });
+    switch (e.towerType) {
+      case "marines": // a tick of dust and a chip or two
+        fx.smoke.spawn({ x: x, y: y, z: z, vy: 0.2, wind: 0.5, life: 0.5, size: 0.04, grow: 0.13, alpha: 0.5, color: lit(rd, 0xb8a88c) });
+        splinters(rd, x, y, z, 2, 0.5);
+        return;
+      case "chainshot": // sparks, and canvas and cordage cut from the rigging
+        var top = obj ? obj.userData.look.mastH * 0.6 : 0.3;
+        for (i = 0; i < some(rd, 9); i++) {
+          a = Math.random() * 6.283; sp = rnd(1, 2.6);
+          fx.glow.spawn({ x: x, y: y + top * 0.5, z: z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(0.3, 1.6), grav: 4, drag: 1, life: rnd(0.16, 0.32), size: 0.05, grow: 0.015, color: col(0xfff0b0), color2: col(0xff7020) });
+        }
+        for (i = 0; i < some(rd, 6); i++) {
+          a = Math.random() * 6.283;
+          fx.chips.spawn({ x: x, y: y + top * rnd(0.4, 1.1), z: z, vx: Math.cos(a) * 0.5, vz: Math.sin(a) * 0.5, vy: rnd(0.2, 0.7), grav: 1, drag: 2, wind: 0.8, life: rnd(1, 1.7), size: rnd(0.06, 0.12), alpha: 1.3, spin: rnd(-6, 6), color: lit(rd, i % 3 ? 0xf3ead2 : 0x6b5434) });
+        }
+        return;
     }
+    var pw = e.towerType === "victory" ? 1.25 : e.towerType === "longgun" ? 1.05 : 0.9;
+    splinters(rd, x, y, z, 11 * pw, pw, 2 * pw);
+    smokePuffs(rd, x, y, z, 0, 0, 3, { speed: 0.35, life: 1.1, size: 0.1, grow: 0.34 * pw, alpha: 0.5, tint: 0x9a8f80, tint2: 0x7a7268 });
+    fx.glow.spawn({ x: x, y: y, z: z, life: 0.1, size: 0.2 * pw, grow: 0.3 * pw, color: col(0xffc070), color2: col(0xff6018), spin: 0 });
   }
 
-  function splash(rd, x, z, scale) {
+  // A column of water, droplets and rings of foam.
+  function splash(rd, x, z, scale, small) {
     var y = sea(rd, x, z) + 0.02, foam = lit(rd, 0xf4f8fa);
-    for (var i = 0; i < n(rd, Math.round(14 * scale)); i++) {
-      var a = Math.random() * Math.PI * 2, sp = rnd(0.1, 0.5) * scale;
-      rd.fx.smoke.spawn({ x: x + Math.cos(a) * 0.03, y: y, z: z + Math.sin(a) * 0.03, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp,
-        vy: rnd(1.4, 2.8) * Math.sqrt(scale), grav: 7, life: rnd(0.5, 0.8), size: rnd(0.05, 0.09) * scale, grow: 0.03, alpha: 0.95, color: foam });
+    if (!small) rd.fx.plumes.spawn({ x: x, z: z, h: 0.62 * scale, w: 0.13 * scale, life: 0.5 + 0.2 * scale, turn: Math.random() * 6.3, color: foam.clone() });
+    for (var i = 0; i < some(rd, (small ? 5 : 11) * scale, small); i++) {
+      var a = Math.random() * 6.283, sp = rnd(0.15, 0.6) * scale;
+      rd.fx.smoke.spawn({ x: x, y: y, z: z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(1.3, 2.8) * Math.sqrt(scale), grav: 7, life: rnd(0.5, 0.8), size: rnd(0.035, 0.065) * Math.sqrt(scale), grow: 0.02, alpha: 1.2, color: foam });
     }
-    rd.fx.smoke.spawn({ x: x, y: y + 0.05, z: z, vy: 1.1 * scale, grav: 3, life: 0.55, size: 0.12 * scale, grow: 0.34 * scale, alpha: 0.7, color: foam });
-    ring(rd, x, y, z, 0xffffff, 0.06 * scale, 0.42 * scale, 1.1, 0.7);
+    ring(rd, x, z, 0.05 * scale, 0.4 * scale, 1.1, 0.75);
+    if (!small) later(rd, 0.16, function () { ring(rd, x, z, 0.05 * scale, 0.62 * scale, 1.5, 0.42); });
   }
 
   function burst(rd, e) {
-    var r = e.radius || 0.8;
-    if (e.towerType === "chainshot") {
-      for (var i = 0; i < n(rd, 16); i++) {
-        var a = i / 16 * Math.PI * 2;
-        rd.fx.glow.spawn({ x: e.x + Math.cos(a) * r * 0.3, y: sea(rd, e.x, e.y) + 0.2, z: e.y + Math.sin(a) * r * 0.3,
-          vx: -Math.sin(a) * 2 + Math.cos(a) * 0.8, vz: Math.cos(a) * 2 + Math.sin(a) * 0.8, vy: rnd(0, 0.6), drag: 3, grav: 1,
-          life: rnd(0.2, 0.35), size: 0.05, color: col(0xfff0c0), color2: col(0xff8030) });
+    var r = e.radius || 0.8, i;
+    if (e.towerType === "chainshot") { // the chain lashes round
+      for (i = 0; i < some(rd, 14); i++) {
+        var a = i / 14 * 6.283;
+        rd.fx.glow.spawn({ x: e.x + Math.cos(a) * r * 0.3, y: sea(rd, e.x, e.y) + 0.26, z: e.y + Math.sin(a) * r * 0.3,
+          vx: -Math.sin(a) * 2 + Math.cos(a) * 0.8, vz: Math.cos(a) * 2 + Math.sin(a) * 0.8, vy: rnd(0, 0.6), drag: 3, grav: 1, life: rnd(0.18, 0.32), size: 0.042, color: col(0xfff0c0), color2: col(0xff8030) });
       }
       return;
     }
     var y = sea(rd, e.x, e.y) + 0.15;
-    rd.fx.glow.spawn({ x: e.x, y: y, z: e.y, life: 0.16, size: r * 0.9, grow: r * 1.3, color: col(0xffd080), color2: col(0xff5010) });
-    for (var k = 0; k < 4; k++) {
-      var b = Math.random() * Math.PI * 2, d = rnd(0.1, r * 0.8);
-      splash(rd, e.x + Math.cos(b) * d, e.y + Math.sin(b) * d, 0.7);
-    }
-    smokePuffs(rd, e.x, y, e.y, 0, 0, 6, { speed: 0.9, life: 2.4, size: 0.15, grow: 0.6, alpha: 0.5, tint: 0xa09890 });
-    lightFlash(rd, e.x, y, e.y, 3);
+    rd.fx.glow.spawn({ x: e.x, y: y, z: e.y, life: 0.16, size: r * 0.6, grow: r * 1.0, color: col(0xffdc90), color2: col(0xff6a18), spin: 0 });
+    for (var k = 0; k < some(rd, 4); k++) { var b = Math.random() * 6.283, d = rnd(r * 0.35, r * 0.85); splash(rd, e.x + Math.cos(b) * d, e.y + Math.sin(b) * d, 0.62); }
+    splinters(rd, e.x, y, e.y, 7, 1.1, 2);
+    smokePuffs(rd, e.x, y, e.y, 0, 0, 6, { speed: 1.1, life: 2, size: 0.15, grow: 0.55, alpha: 0.5, tint: 0xb4aca0, tint2: 0x8f887e });
+    ring(rd, e.x, e.y, r * 0.25, r * 0.8, 0.9, 0.6);
+    lightFlash(rd, e.x, y, e.y, 2.6);
   }
 
-  function fireball(rd, x, z, power) {
-    var y = sea(rd, x, z) + 0.12;
-    rd.fx.glow.spawn({ x: x, y: y + 0.1, z: z, life: 0.25, size: 0.5 * power, grow: 0.9 * power, color: col(0xffe0a0), color2: col(0xff4010) });
-    for (var i = 0; i < n(rd, Math.round(18 * power)); i++) {
-      var a = Math.random() * Math.PI * 2, sp = rnd(0.5, 2.2) * power;
-      rd.fx.glow.spawn({ x: x, y: y, z: z, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(1, 2.6) * power, grav: 3.5, drag: 0.8,
-        life: rnd(0.4, 0.9), size: rnd(0.04, 0.07), color: col(0xffd070), color2: col(0xff3000) });
+  function fireball(rd, x, z, power, y) {
+    y = y === undefined ? sea(rd, x, z) + 0.12 : y;
+    var g = rd.fx.glow, i;
+    g.spawn({ x: x, y: y + 0.08, z: z, life: 0.2, size: 0.42 * power, grow: 0.72 * power, color: col(0xffe6b0), color2: col(0xff5010), spin: 0 });
+    for (i = 0; i < some(rd, 9 * power); i++) { // rolling fire
+      var a = Math.random() * 6.283;
+      g.spawn({ x: x + Math.cos(a) * 0.06, y: y, z: z + Math.sin(a) * 0.06, vx: Math.cos(a) * rnd(0.3, 0.9) * power, vz: Math.sin(a) * rnd(0.3, 0.9) * power, vy: rnd(0.5, 1.4) * power, drag: 2.5, life: rnd(0.35, 0.7), size: rnd(0.16, 0.26) * power, grow: 0.06, color: col(0xffc050), color2: col(0xc82400) });
     }
-    smokePuffs(rd, x, y + 0.1, z, 0, 0, Math.round(7 * power), { speed: 0.5, life: 3, size: 0.18, grow: 0.8, alpha: 0.6, tint: 0x3a3430 });
-    lightFlash(rd, x, y, z, 4 * power);
+    for (i = 0; i < some(rd, 12 * power); i++) { // embers
+      var b = Math.random() * 6.283, sp = rnd(0.5, 2.2) * power;
+      g.spawn({ x: x, y: y, z: z, vx: Math.cos(b) * sp, vz: Math.sin(b) * sp, vy: rnd(1, 2.6) * power, grav: 3.5, drag: 0.8, life: rnd(0.4, 1), size: rnd(0.03, 0.05), color: col(0xffd070), color2: col(0xff3000) });
+    }
+    smokePuffs(rd, x, y + 0.1, z, 0, 0, 6 * power, { speed: 0.5, rise: 0.2, life: 2.6, size: 0.16, grow: 0.7, alpha: 0.6, tint: 0x4a423a, tint2: 0x78706a });
+    lightFlash(rd, x, y, z, 3.4 * power);
   }
 
+  // ---------- a ship lost ----------
+
+  var BULK = { flagship: 1.7, liner: 1.35, longboat: 0.55, gunboat: 0.85, cutter: 0.8, raider: 0.95 };
+
+  // The blow that finishes her. What follows is played out by sinking().
   function sunk(rd, e) {
-    var big = e.enemyType === "flagship" ? 1.8 : e.enemyType === "liner" ? 1.4 : e.enemyType === "longboat" ? 0.6 : 1;
-    splash(rd, e.x, e.y, 1.2 * big);
-    ring(rd, e.x, sea(rd, e.x, e.y) + 0.02, e.y, 0xffffff, 0.2 * big, 0.9 * big, 1.8, 0.45);
-    later(rd, 0.4, function () { ring(rd, e.x, 0.02, e.y, 0xffffff, 0.3 * big, 1.3 * big, 2.2, 0.3); });
-    // bubbles as she goes down
-    for (var i = 0; i < n(rd, Math.round(14 * big)); i++) {
-      later(rd, rnd(0.3, 2.4), function () {
-        var bx = e.x + rnd(-0.2, 0.2) * big, bz = e.y + rnd(-0.2, 0.2) * big;
-        rd.fx.smoke.spawn({ x: bx, y: sea(rd, bx, bz) + 0.01, z: bz, vy: 0.08, life: rnd(0.4, 0.8), size: rnd(0.03, 0.06), grow: 0.08, alpha: 0.9, color: lit(rd, 0xffffff) });
-      });
-    }
-    smokePuffs(rd, e.x, sea(rd, e.x, e.y) + 0.1, e.y, 0, 0, 4, { speed: 0.3, life: 2.4, size: 0.15, grow: 0.5 * big, alpha: 0.35, tint: 0xb0aca6 });
+    var big = BULK[e.enemyType] || 1, y = sea(rd, e.x, e.y) + 0.12, burn = e.towerType;
+    splinters(rd, e.x, y, e.y, 16 * big, 1.1, 5 * big);
+    smokePuffs(rd, e.x, y, e.y, 0, 0, 6 * big, { speed: 0.7, life: 1.8, size: 0.14, grow: 0.5 * big, alpha: 0.55, tint: 0xa89f92, tint2: 0x857e74 });
+    ring(rd, e.x, e.y, 0.2 * big, 0.8 * big, 1.4, 0.6);
+    if (big > 0.6) rd.fx.glow.spawn({ x: e.x, y: y, z: e.y, life: 0.14, size: 0.34 * big, grow: 0.5 * big, color: col(0xffd890), color2: col(0xff6018), spin: 0 });
   }
 
-  function dust(rd, x, z, count, wide) {
-    var y = EE.world3d.heightAt(rd, Math.floor(x), Math.floor(z)) + 0.03;
-    for (var i = 0; i < n(rd, count); i++) {
-      var a = Math.random() * Math.PI * 2;
-      rd.fx.smoke.spawn({ x: x + Math.cos(a) * 0.2 * wide, y: y, z: z + Math.sin(a) * 0.2 * wide, vx: Math.cos(a) * 0.5, vz: Math.sin(a) * 0.5,
-        vy: rnd(0.1, 0.35), drag: 2, wind: 0.4, life: rnd(0.8, 1.3), size: 0.1, grow: 0.3, alpha: 0.5, color: lit(rd, 0xd8c59a) });
+  // The magazine goes up: a white-hot flash, a pillar of fire and smoke, and
+  // half her timbers in the air. Only for show; nothing near her is touched.
+  function magazine(rd, x, z, big) {
+    var y = sea(rd, x, z) + 0.15, g = rd.fx.glow, i;
+    g.spawn({ x: x, y: y + 0.15, z: z, life: 0.24, size: 1.1 * big, grow: 1.7 * big, color: col(0xfff8e0), color2: col(0xff9a30), spin: 0 });
+    g.spawn({ x: x, y: y + 0.3, z: z, life: 0.5, size: 0.7 * big, grow: 1.0 * big, color: col(0xffc860), color2: col(0xd83a00), spin: 0 });
+    for (i = 0; i < some(rd, 34); i++) { // the pillar
+      var a = Math.random() * 6.283, h = Math.random();
+      g.spawn({ x: x + Math.cos(a) * 0.1, y: y, z: z + Math.sin(a) * 0.1, vx: Math.cos(a) * rnd(0.1, 0.9) * (1.3 - h), vz: Math.sin(a) * rnd(0.1, 0.9) * (1.3 - h), vy: 0.8 + h * 2.4, drag: 1.7, life: rnd(0.5, 1.1), size: rnd(0.2, 0.4) * big, grow: 0.1, color: col(0xffd060), color2: col(0xb82000) });
     }
-    ring(rd, x, y, z, 0xd9c08a, 0.2, 0.8 * wide, 0.5, 0.8);
+    for (i = 0; i < some(rd, 26, true); i++) { var b = Math.random() * 6.283, sp = rnd(0.8, 3); g.spawn({ x: x, y: y, z: z, vx: Math.cos(b) * sp, vz: Math.sin(b) * sp, vy: rnd(1.5, 4), grav: 3.6, drag: 0.6, life: rnd(0.7, 1.5), size: rnd(0.03, 0.055), color: col(0xffd070), color2: col(0xff3000) }); }
+    for (i = 0; i < some(rd, 20); i++) { // the cloud
+      var c = Math.random() * 6.283, u = Math.random();
+      rd.fx.smoke.spawn({ x: x, y: y + 0.1 + u * 0.3, z: z, vx: Math.cos(c) * rnd(0.2, 1.1), vz: Math.sin(c) * rnd(0.2, 1.1), vy: 0.35 + u * 1.3, drag: 1.8, wind: 0.8, life: rnd(1.7, 3), size: 0.26, grow: rnd(0.7, 1.15) * big, alpha: 0.72, fadeIn: 0.08, color: lit(rd, i % 3 ? 0x4a423b : 0x6e655b), color2: lit(rd, 0x8f887f) });
+    }
+    splinters(rd, x, y, z, 26, 1.7, 0);
+    for (i = 0; i < some(rd, 16); i++) plank(rd, x + rnd(-0.2, 0.2), y + 0.1, z + rnd(-0.2, 0.2), 1.7, 5);
+    [[0.3, 1.9, 1.5, 0.85], [0.2, 2.6, 2.3, 0.5]].forEach(function (r) { ring(rd, x, z, r[0] * big, r[1] * big, r[2], r[3]); });
+    for (i = 0; i < some(rd, 6); i++) { var q = i / 6 * 6.283; splash(rd, x + Math.cos(q) * 0.55 * big, z + Math.sin(q) * 0.55 * big, 0.9); }
+    lightFlash(rd, x, y, z, 11);
+  }
+
+  // Each frame, for every ship on her way down: foam and bubbles where the sea
+  // comes in, fire until it is drowned, the magazine, and what floats off.
+  function sinking(rd, dt) {
+    rd.sinking.forEach(function (obj) {
+      var u = obj.userData, p = u.pose, plan = u.plan;
+      if (!p || dt <= 0) return;
+      var big = BULK[u.type] || 1, k = u.look, S0 = EE.ships3d.SCALE, x = obj.position.x, z = obj.position.z, ca = Math.cos(u.heading || 0), sa = Math.sin(u.heading || 0);
+      if (plan.boom && p.f >= plan.boom && !u.boomed) { u.boomed = true; magazine(rd, x, z, big); }
+      if (!u.floats && p.f > 0.3) { // timber, casks and a spar work loose
+        u.floats = true;
+        for (var i = 0; i < some(rd, 3 + 6 * big, true); i++) { var d0 = rnd(-0.4, 0.4) * k.len; plank(rd, x + ca * d0, sea(rd, x, z) + 0.02, z + sa * d0, 0.45, 5.5); }
+        for (i = 0; i < some(rd, 2.4 * big, true); i++) { var a = Math.random() * 6.283; rd.fx.casks.spawn({ x: x, y: sea(rd, x, z), z: z, vx: Math.cos(a) * 0.4, vz: Math.sin(a) * 0.4, vy: 0.8, spin: rnd(-4, 4), life: rnd(3, 5.5), sx: 0.05, sy: 0.065, sz: 0.05, color: 0x7a4f2a }); }
+      }
+      // white water along the part of her still showing
+      var wash = tick(rd, "w" + u.seed, dt, (14 + 26 * big) * Math.sin(Math.min(1, p.f * 1.1) * Math.PI), true);
+      while (wash-- > 0) {
+        var d = rnd(-0.5, 0.5) * k.len * S0, s = (Math.random() < 0.5 ? -1 : 1) * k.beam * S0 * rnd(0.3, 0.6), wx = x + ca * d - sa * s, wz = z + sa * d + ca * s;
+        rd.fx.smoke.spawn({ x: wx, y: sea(rd, wx, wz) + 0.02, z: wz, vy: rnd(0.05, 0.3), vx: rnd(-0.12, 0.12), vz: rnd(-0.12, 0.12), life: rnd(0.4, 0.9), size: rnd(0.04, 0.08), grow: rnd(0.12, 0.24), alpha: 0.75, color: lit(rd, 0xf4f8fa) });
+      }
+      if (p.depth < 0.45 && (plan.style === "wreck" || plan.style === "magazine" || u.burning || (u.fires && p.f < 0.4))) burnAt(rd, obj, dt, "k" + u.seed, plan.style === "magazine" && p.f < plan.boom ? 0.6 : 1.1 * big, 1 - p.depth * 2);
+      if (!u.gone && p.f > 0.86) { // the sea closes
+        u.gone = true;
+        ring(rd, x, z, 0.12 * big, 0.95 * big, 2, 0.6);
+        later(rd, 0.35, function () { ring(rd, x, z, 0.1 * big, 1.2 * big, 2.4, 0.35); });
+        for (i = 0; i < some(rd, 9 * big, true); i++) later(rd, rnd(0, 1.1), function () { var bx = x + rnd(-0.2, 0.2) * big, bz = z + rnd(-0.2, 0.2) * big; rd.fx.smoke.spawn({ x: bx, y: sea(rd, bx, bz) + 0.01, z: bz, vy: 0.07, life: rnd(0.4, 0.8), size: rnd(0.025, 0.05), grow: 0.09, alpha: 0.95, color: lit(rd, 0xffffff) }); });
+      }
+    });
+  }
+
+  // ---------- building and the yard ----------
+
+  function works(rd, x, z, big) {
+    var sx = Math.floor(x), sz = Math.floor(z), y = EE.world3d.heightAt(rd, sx, sz), water = y <= 0.01, i;
+    if (water) { splash(rd, x + 0.3, z, 0.6); splash(rd, x - 0.35, z + 0.1, 0.5); ring(rd, x, z, 0.4, 0.9, 1.2, 0.6); y = 0.15; }
+    else for (i = 0; i < some(rd, 9 * big); i++) {
+      var a = Math.random() * 6.283;
+      rd.fx.smoke.spawn({ x: x + Math.cos(a) * 0.3, y: y + 0.04, z: z + Math.sin(a) * 0.3, vx: Math.cos(a) * 0.55, vz: Math.sin(a) * 0.55, vy: rnd(0.1, 0.4), drag: 2, wind: 0.4, life: rnd(0.7, 1.3), size: 0.12, grow: 0.36, alpha: 0.6, color: lit(rd, 0xe2cfa4) });
+    }
+    for (i = 0; i < some(rd, 8 * big); i++) { var b = Math.random() * 6.283; rd.fx.chips.spawn({ x: x, y: y + 0.2, z: z, vx: Math.cos(b) * rnd(0.4, 1.2), vz: Math.sin(b) * rnd(0.4, 1.2), vy: rnd(1.2, 2.2), grav: 6, life: rnd(0.5, 0.8), size: rnd(0.05, 0.09), alpha: 1.5, spin: rnd(-12, 12), color: lit(rd, i % 2 ? 0xc89a62 : 0x8a5a2c) }); }
+    if (!water) { for (i = 0; i < some(rd, 3 * big, true); i++) plank(rd, x, y + 0.15, z, 0.8, 1.1, y + 0.03); ring(rd, x, z, 0.25, 0.4, 0.5, 0.55, 0xe9d3a0, y + 0.03); }
+    K.G.uBuilt.value.set(x, z, 0, big > 1 ? 1 : 0.55); // a brief glint on the new work
   }
 
   function handleEvents(rd, events, state) {
@@ -379,14 +586,15 @@
       switch (e.type) {
         case "fire": onFire(rd, e); break;
         case "hit": onHit(rd, e); break;
-        case "miss": splash(rd, e.x, e.y, e.towerType === "marines" ? 0.5 : 1); break;
+        case "miss": if (e.towerType === "marines") splash(rd, e.x, e.y, 0.35, true); else splash(rd, e.x, e.y, e.towerType === "chainshot" ? 0.7 : 1.05); break;
         case "burst": burst(rd, e); break;
         case "sunk": sunk(rd, e); break;
-        case "build": case "upgrade": dust(rd, e.x, e.y, 8, 1); break;
-        case "sell": dust(rd, e.x, e.y, 10, 1.2); break;
-        case "ram": fireball(rd, e.x, e.y, 1.2); break;
+        case "build": works(rd, e.x, e.y, 1); break;
+        case "upgrade": works(rd, e.x, e.y, 1.5); break;
+        case "sell": works(rd, e.x, e.y, 0.9); K.G.uBuilt.value.w = 0; break;
+        case "ram": fireball(rd, e.x, e.y, 1.25); splinters(rd, e.x, 0.2, e.y, 14, 1.2, 5); ring(rd, e.x, e.y, 0.2, 0.9, 1, 0.7); break;
         case "ignite": fireball(rd, e.x, e.y, e.spread ? 0.45 : 0.7); break;
-        case "fireshipLost": splash(rd, e.x, e.y, 0.8); fireball(rd, e.x, e.y, 0.5); break;
+        case "fireshipLost": splash(rd, e.x, e.y, 0.7); fireball(rd, e.x, e.y, 0.5); splinters(rd, e.x, 0.12, e.y, 6, 0.8, 3); break;
         case "launch": splash(rd, e.x, e.y, 0.5); break;
       }
     });
@@ -394,127 +602,130 @@
 
   // ---------- continuous effects ----------
 
-  function isBurning(e) { return e.burnTimer > 0 || (e.burning && e.burning !== 0); }
+  // How many particles a steady source owes this frame.
+  function tick(rd, key, dt, perSec, deco) {
+    var fx = rd.fx, rate = (fx.high ? 1 : 0.5) * (1 - fx.load * (deco ? 0.8 : 0.45)), acc = (fx.burn[key] || 0) + dt * perSec * rate, count = Math.floor(acc);
+    fx.burn[key] = acc - count; fx.seen[key] = true;
+    return Math.min(count, 12);
+  }
 
-  // Fire on burning ships, smoke from badly damaged ones and from fireships.
+  // A blaze over a whole ship. fade: 1 full, 0 out.
+  function burnAt(rd, obj, dt, key, size, fade) {
+    var fx = rd.fx, u = obj.userData, W = u.wounds, len = u.look.len, wind = env(rd).wind;
+    var i, p, f = tick(rd, "f" + key, dt, (26 + len * 46) * fade);
+    for (i = 0; i < f; i++) {
+      p = shipPoint(obj, W[Math.floor(Math.random() * W.length)]);
+      fx.glow.spawn({ x: p.x + rnd(-0.05, 0.05), y: p.y + rnd(0, 0.06), z: p.z + rnd(-0.05, 0.05), vy: rnd(0.35, 0.9), vx: wind.x * 0.3, vz: wind.z * 0.3, life: rnd(0.28, 0.55), size: rnd(0.13, 0.24) * (0.7 + size * 0.3), grow: 0.04, color: col(Math.random() < 0.5 ? 0xffca58 : 0xff8c30), color2: col(0xc02000) });
+    }
+    for (i = tick(rd, "s" + key, dt, 7 * fade); i > 0; i--) {
+      p = shipPoint(obj, W[Math.floor(Math.random() * W.length)]);
+      fx.smoke.spawn({ x: p.x, y: p.y + 0.12, z: p.z, vy: rnd(0.35, 0.6), wind: 1, drag: 0.5, life: rnd(1.8, 2.8), size: 0.12, grow: rnd(0.42, 0.7), alpha: 0.5, fadeIn: 0.1, color: lit(rd, 0x3a3430), color2: lit(rd, 0x7a736c) });
+    }
+    if (Math.random() < dt * 3 * fade) { p = shipPoint(obj, W[0]); fx.glow.spawn({ x: p.x, y: p.y + 0.1, z: p.z, vy: rnd(0.8, 1.5), vx: rnd(-0.4, 0.4), vz: rnd(-0.4, 0.4), wind: 0.6, life: rnd(0.6, 1.1), size: 0.03, color: col(0xffd070), color2: col(0xff3000) }); }
+  }
+
+  // Wounded ships: wisps, then steady smoke and small fires, then dark smoke.
   function emitters(rd, state, dt) {
-    var fx = rd.fx, rate = fx.high ? 1 : 0.5, seen = {};
-    var tick = function (key, perSec) {
-      var acc = (fx.burn[key] || 0) + dt * perSec * rate;
-      var count = Math.floor(acc);
-      fx.burn[key] = acc - count; seen[key] = true;
-      return count;
-    };
+    var fx = rd.fx;
     state.enemies.forEach(function (e) {
-      var len = HULL[e.type] || 0.2, ca = Math.cos(e.angle || 0), sa = Math.sin(e.angle || 0);
-      var y = sea(rd, e.x, e.y);
-      var at = function () { var d = rnd(-len, len); return { x: e.x + ca * d + rnd(-0.04, 0.04), z: e.y + sa * d + rnd(-0.04, 0.04) }; };
-      if (isBurning(e)) {
-        var f = tick("f" + e.id, 40 + len * 60);
-        for (var i = 0; i < f; i++) {
-          var p = at();
-          fx.glow.spawn({ x: p.x, y: y + rnd(0.08, 0.2), z: p.z, vy: rnd(0.4, 0.9), vx: rnd(-0.1, 0.1), vz: rnd(-0.1, 0.1), wind: 0.4,
-            life: rnd(0.3, 0.6), size: rnd(0.18, 0.32), grow: 0.06, color: col(Math.random() < 0.5 ? 0xffc050 : 0xff8a30), color2: col(0xc02000) });
-        }
-        var s = tick("s" + e.id, 9);
-        for (var j = 0; j < s; j++) {
-          var q = at();
-          fx.smoke.spawn({ x: q.x, y: y + 0.3, z: q.z, vy: rnd(0.35, 0.6), wind: 1, drag: 0.5, life: rnd(2.2, 3.2), size: 0.16, grow: rnd(0.6, 0.9),
-            alpha: 0.55, fadeIn: 0.1, color: lit(rd, 0x3a3430), color2: lit(rd, 0x6a645e) });
-        }
-        if (Math.random() < dt * 3) fx.glow.spawn({ x: e.x, y: y + 0.25, z: e.y, vy: rnd(0.8, 1.5), vx: rnd(-0.4, 0.4), vz: rnd(-0.4, 0.4), wind: 0.6,
-          life: rnd(0.6, 1.1), size: 0.035, color: col(0xffd070), color2: col(0xff3000) }); // embers
-      } else if (e.maxHp && e.hp / e.maxHp < 0.35) {
-        var w = tick("d" + e.id, 3);
-        for (var k = 0; k < w; k++) {
-          var r = at();
-          fx.smoke.spawn({ x: r.x, y: y + 0.22, z: r.z, vy: rnd(0.25, 0.45), wind: 1, life: rnd(1.5, 2.2), size: 0.08, grow: 0.4,
-            alpha: 0.4, fadeIn: 0.15, color: lit(rd, 0x6a645e) });
+      var obj = rd.ships[e.id];
+      if (!obj) return;
+      var u = obj.userData, W = u.wounds, len = u.look.len, i, p, w;
+      if (u.burning) burnAt(rd, obj, dt, "b" + e.id, 1, 1);
+      if (!u.stage || u.type === "longboat" && u.stage < 3) return;
+      // Smoke comes and goes, each ship to her own rhythm.
+      var gust = Math.sin(fx.time * 0.9 + e.id * 1.9) * 0.5 + 0.5, rate = u.stage === 1 ? 1.1 * gust * gust : u.stage === 2 ? 2.6 * (0.3 + gust) : 4.6;
+      for (i = tick(rd, "d" + e.id, dt, rate * (0.6 + len * 0.7), u.stage < 3); i > 0; i--) {
+        w = W[Math.floor(Math.random() * Math.min(W.length, u.stage * 2))]; p = shipPoint(obj, w);
+        var dark = u.stage === 3;
+        fx.smoke.spawn({ x: p.x, y: p.y + 0.03, z: p.z, vy: rnd(0.22, 0.42), wind: 1, drag: 0.6, life: rnd(1.3, 2.1), size: 0.06, grow: (dark ? 0.42 : 0.28) * (0.6 + len * 0.5), alpha: dark ? 0.5 : 0.36, fadeIn: 0.15, color: lit(rd, dark ? 0x37322d : 0x8a837a), color2: lit(rd, dark ? 0x6f6962 : 0xa8a198) });
+      }
+      for (var n = 0; n < (u.burning ? 0 : u.fires); n++) { // each small fire keeps its place
+        w = W[n];
+        for (i = tick(rd, "l" + n + "_" + e.id, dt, 13); i > 0; i--) {
+          p = shipPoint(obj, w);
+          fx.glow.spawn({ x: p.x + rnd(-0.025, 0.025), y: p.y + 0.01, z: p.z + rnd(-0.025, 0.025), vy: rnd(0.25, 0.55), life: rnd(0.22, 0.42), size: rnd(0.08, 0.14) * w.size * (0.75 + len * 0.35), grow: 0.02, color: col(i % 2 ? 0xffca58 : 0xff8c30), color2: col(0xc02000) });
         }
       }
     });
     (state.fireships || []).forEach(function (s) {
-      var c = tick("x" + s.id, 6);
-      for (var i = 0; i < c; i++) {
-        fx.smoke.spawn({ x: s.x + rnd(-0.05, 0.05), y: sea(rd, s.x, s.y) + 0.3, z: s.y + rnd(-0.05, 0.05), vy: rnd(0.3, 0.5), wind: 1, life: rnd(1.6, 2.4),
-          size: 0.12, grow: 0.55, alpha: 0.5, fadeIn: 0.1, color: lit(rd, 0x3a3430), color2: lit(rd, 0x6a645e) });
-      }
+      var y = sea(rd, s.x, s.y), i;
+      for (i = tick(rd, "x" + s.id, dt, 9); i > 0; i--) fx.smoke.spawn({ x: s.x + rnd(-0.05, 0.05), y: y + 0.26, z: s.y + rnd(-0.05, 0.05), vy: rnd(0.3, 0.5), wind: 1, life: rnd(1.3, 2.1), size: 0.1, grow: 0.42, alpha: 0.5, fadeIn: 0.1, color: lit(rd, 0x3a3430), color2: lit(rd, 0x7a736c) });
+      for (i = tick(rd, "y" + s.id, dt, 26); i > 0; i--) fx.glow.spawn({ x: s.x + rnd(-0.12, 0.12) * Math.cos(s.angle) + rnd(-0.03, 0.03), y: y + rnd(0.1, 0.2), z: s.y + rnd(-0.12, 0.12) * Math.sin(s.angle) + rnd(-0.03, 0.03), vy: rnd(0.4, 0.8), life: rnd(0.25, 0.45), size: rnd(0.1, 0.17), grow: 0.03, color: col(i % 2 ? 0xffca58 : 0xff8c30), color2: col(0xc02000) });
     });
-    Object.keys(fx.burn).forEach(function (k) { if (!seen[k]) delete fx.burn[k]; });
   }
 
-  // Shot in flight: one ball per projectile, lifted in an arc between gun and
-  // target, with a thin trail of powder smoke behind the heavier shot.
+  // Shot in flight: exactly where the game has it over the ground, lifted in an
+  // arc between gun and target, with a pale streak to follow it by.
   function syncShots(rd, state) {
-    var seen = new Set(), fx = rd.fx;
-    fx.trailTick++;
-    var trail = fx.high || fx.trailTick % 2 === 0;
+    var fx = rd.fx, balls = 0, links = 0, streaks = 0, night = env(rd).night, seen = rd.shotsSeen || (rd.shotsSeen = new Set());
+    seen.clear(); fx.trailTick++;
     state.projectiles.forEach(function (p) {
-      var mesh = rd.shots.get(p);
-      if (!mesh) {
-        mesh = new THREE.Mesh(res.ball, rd.shotMat);
-        mesh.scale.setScalar(SHOT_SIZE[p.towerType] || 0.04);
-        mesh.userData.sx = p.x; mesh.userData.sy = p.y;
-        mesh.userData.h0 = p.towerType === "victory" ? 0.14 : EE.world3d.heightAt(rd, Math.floor(p.x), Math.floor(p.y)) + 0.22;
-        rd.shots.set(p, mesh);
-        rd.groups.effects.add(mesh);
+      var u = rd.shots.get(p);
+      if (!u) {
+        var land = EE.world3d.heightAt(rd, Math.floor(p.x), Math.floor(p.y));
+        rd.shots.set(p, u = { sx: p.x, sy: p.y, h0: p.towerType === "victory" ? 0.14 : land + 0.24, turn: Math.random() * 6 });
       }
       seen.add(p);
-      var u = mesh.userData;
-      var done = Math.hypot(p.x - u.sx, p.y - u.sy), left = Math.hypot(p.tx - p.x, p.ty - p.y);
-      var f = done + left > 0 ? done / (done + left) : 1;
-      var px = mesh.position.x, py = mesh.position.y, pz = mesh.position.z, had = u.placed;
-      mesh.position.set(p.x, u.h0 * (1 - f) + 0.15 * f + Math.sin(f * Math.PI) * (done + left) * 0.12, p.y);
-      u.placed = true;
-      if (had && trail && p.towerType !== "marines") {
-        fx.smoke.spawn({ x: (px + mesh.position.x) / 2, y: (py + mesh.position.y) / 2, z: (pz + mesh.position.z) / 2, vy: 0.04, wind: 0.5,
-          life: 0.5, size: 0.04, grow: 0.12, alpha: 0.32, color: lit(rd, 0xdedad2) });
-      } else if (had && trail && fx.trailTick % 2 === 0) { // a faint streak behind musket balls
-        fx.glow.spawn({ x: mesh.position.x, y: mesh.position.y, z: mesh.position.z, life: 0.08, size: 0.05, color: col(0x806040) });
+      var done = Math.hypot(p.x - u.sx, p.y - u.sy), left = Math.hypot(p.tx - p.x, p.ty - p.y), all = done + left, f = all > 0 ? done / all : 1, r = SHOT[p.towerType] || 0.04;
+      var musket = p.towerType === "marines", arc = musket ? 0.02 : p.towerType === "carronade" ? 0.17 : 0.1;
+      var y = u.h0 * (1 - f) + 0.15 * f + Math.sin(f * Math.PI) * all * arc, slope = (0.15 - u.h0) / Math.max(0.1, all) + Math.cos(f * Math.PI) * Math.PI * arc;
+      var a = left > 1e-6 ? Math.atan2(p.ty - p.y, p.tx - p.x) : p.angle;
+      if (p.towerType === "chainshot") { // two balls whirling on a chain
+        var w = (rd.time || 0) * 15 + u.turn, ox = Math.cos(w) * 0.085, oz = Math.sin(w) * 0.085;
+        if (balls < 218) [1, -1].forEach(function (s) { M.makeScale(r, r, r); M.setPosition(p.x + ox * s, y, p.y + oz * s); fx.balls.setMatrixAt(balls++, M); });
+        if (links < 58) for (var k = -1; k <= 1; k++) { M.compose(P.set(p.x + ox * k * 0.5, y, p.y + oz * k * 0.5), Q.setFromEuler(E.set(k ? 0.6 : 0, -w, 0)), S.set(0.045, 0.012, 0.02)); if (links < 60) fx.links.setMatrixAt(links++, M); }
+      } else if (balls < 220) { M.makeScale(r, r, r); M.setPosition(p.x, y, p.y); fx.balls.setMatrixAt(balls++, M); }
+      if (done > 0.12 && streaks < 160) {
+        var long = Math.min(done - 0.05, musket ? 0.4 : p.towerType === "longgun" ? 0.85 : 0.5);
+        DIR.set(Math.cos(a), slope, Math.sin(a)).normalize();
+        M.compose(P.set(p.x, y, p.y), Q.setFromUnitVectors(X, DIR), S.set(long, r * 0.8, r * 0.8));
+        fx.streaks.setMatrixAt(streaks, M);
+        fx.streaks.setColorAt(streaks++, musket ? C.setHex(0xffe2a0) : C.copy(env(rd).smoke).multiplyScalar(1 + night * 0.4));
       }
+      if (!musket && done > 0.3 && (fx.trailTick & 1) && fx.high && fx.load < 0.6) fx.smoke.spawn({ x: p.x, y: y, z: p.y, vy: 0.04, wind: 0.5, life: 0.5, size: 0.04, grow: 0.11, alpha: 0.3, color: lit(rd, 0xe8e4dc) });
     });
-    rd.shots.forEach(function (mesh, p) {
-      if (!seen.has(p)) { rd.groups.effects.remove(mesh); rd.shots.delete(p); }
-    });
+    rd.shots.forEach(function (u, p) { if (!seen.has(p)) rd.shots.delete(p); });
+    fx.balls.material.emissiveIntensity = 0.4 + night * 1.6; // a touch of glow so shot shows on black water
+    [[fx.balls, balls], [fx.links, links], [fx.streaks, streaks]].forEach(function (m) { if (m[1] || m[0].count) { m[0].instanceMatrix.needsUpdate = true; if (m[0].instanceColor) m[0].instanceColor.needsUpdate = true; } m[0].count = m[1]; });
   }
 
+  // How crowded things are, 0 to 1: from full pools and from slow frames.
+  function measure(rd, dt) {
+    var fx = rd.fx, now = performance.now(), real = now - fx.lastReal;
+    fx.lastReal = now;
+    if (dt > 0 && real > 0 && real < 250) fx.slow += ((real > 24 ? Math.min(1, (real - 24) / 22) : 0) - fx.slow) * 0.03;
+    var full = Math.max(fx.smoke.live / fx.smoke.cap, fx.glow.live / fx.glow.cap);
+    fx.load = Math.max(0, Math.min(1, Math.max((full - 0.45) / 0.45, fx.slow)));
+  }
+
+  var tmpV2 = new THREE.Vector2();
   function update(rd, state, dt, time) {
     var fx = rd.fx;
-    fx.time += dt;
+    fx.time += dt; fx.seen = {};
+    measure(rd, dt);
     if (fx.pending.length) {
       var due = fx.pending.filter(function (p) { return p.at <= fx.time; });
-      if (due.length) {
-        fx.pending = fx.pending.filter(function (p) { return p.at > fx.time; });
-        due.forEach(function (p) { p.fn(); });
-      }
+      if (due.length) { fx.pending = fx.pending.filter(function (p) { return p.at > fx.time; }); due.forEach(function (p) { p.fn(); }); }
     }
     syncShots(rd, state);
-    if (dt > 0) emitters(rd, state, dt);
+    if (dt > 0) {
+      emitters(rd, state, dt);
+      sinking(rd, dt);
+      Object.keys(fx.burn).forEach(function (k) { if (!fx.seen[k]) delete fx.burn[k]; });
+    }
 
     // pixels per world unit at distance 1, for point sizes
-    var buf = rd.gl.getDrawingBufferSize(tmpV2);
-    var scale = buf.y / (2 * Math.tan(rd.camera.fov * Math.PI / 360));
-    var wind = env(rd).wind;
-    [fx.smoke, fx.glow].forEach(function (pool) {
-      pool.points.material.uniforms.uScale.value = scale * SIZE_BOOST;
-      pool.update(dt, wind);
-    });
+    var buf = rd.gl.getDrawingBufferSize(tmpV2), scale = buf.y / (2 * Math.tan(rd.camera.fov * Math.PI / 360)), wind = env(rd).wind;
+    [fx.smoke, fx.glow, fx.chips].forEach(function (pool) { pool.points.material.uniforms.uScale.value = scale * SIZE_BOOST; pool.update(dt, wind); });
+    fx.planks.update(rd, dt, wind); fx.casks.update(rd, dt, wind);
+    fx.rings.update(rd, dt); fx.plumes.update(rd, dt);
 
-    fx.flash.intensity *= Math.exp(-dt * 22);
+    fx.flash.intensity *= Math.exp(-dt * 16);
     if (fx.flash.intensity < 0.02) fx.flash.intensity = 0;
-
-    fx.rings = fx.rings.filter(function (r) {
-      r.age += dt;
-      if (r.age >= r.life) { rd.groups.effects.remove(r.mesh); r.mesh.material.dispose(); return false; }
-      var t = r.age / r.life;
-      r.mesh.scale.setScalar(r.size + r.grow * (1 - (1 - t) * (1 - t)));
-      r.mesh.material.opacity = r.fade * (1 - t);
-      if (r.water) r.mesh.position.y = sea(rd, r.mesh.position.x, r.mesh.position.z) + 0.02;
-      return true;
-    });
+    K.G.uBuilt.value.w = Math.max(0, K.G.uBuilt.value.w - dt * 1.6);
   }
-  var tmpV2 = new THREE.Vector2();
 
-  var api = { init: init, handleEvents: handleEvents, update: update };
+  var api = { init: init, handleEvents: handleEvents, update: update, clear: clear, magazine: magazine };
   (window.EE = window.EE || {}).effects3d = api;
 })();
