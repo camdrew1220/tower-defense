@@ -84,8 +84,11 @@
     var tmp = new THREE.Group(), id = -1000;
     try {
       Object.keys(EE.ships3d.MODELS).forEach(function (type) {
-        var e = { id: id--, type: type, x: 0, y: 0, angle: 0, hp: 1, maxHp: 1, alive: true };
-        tmp.add(EE.ships3d.create(type, e, rd));
+        // Trafalgar's fleet flies two flags, and each nation has its own hulls.
+        (rd.battleId === "trafalgar" ? [0, 1] : [0]).forEach(function (n) {
+          var e = { id: n, type: type, x: 0, y: 0, angle: 0, hp: 1, maxHp: 1, alive: true };
+          tmp.add(EE.ships3d.create(type, e, rd));
+        });
       });
       Object.keys(EE.towers3d.MODELS).forEach(function (type) {
         if (!EE.towers.TOWER_TYPES[type]) return;

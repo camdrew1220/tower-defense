@@ -312,3 +312,20 @@ Cameron asked for every leftover old menu to match the battle's interface, with 
 7. **Focus returns to the button that opened a panel only for keyboard users.** After a mouse click it would leave Enter on "Settings" when the title's Enter should set sail.
 8. **Keyboard fixes found on the way:** Escape now closes Settings while a slider or checkbox has the focus, and Enter on the title's focused Sandbox or Settings button opens that, not the chart.
 9. **`webglAvailable()` is asked once.** Settings asked on every step of a slider, and each probe opened another WebGL context, so a long drag could make the browser drop the battle's own.
+
+## Visual phase 3: ships, batteries and combat (2026-12-21)
+
+Cameron asked for new models, damage, sinking, firing and signal effects with every rule of the game left alone. Restore point: main at `2bc6ca5` (local tag `phase2-complete`). This replaces the ship, battery, wake and sinking entries of the first 3D version above.
+
+1. **The rules are pinned by a recording.** `tests/golden.json` was made from the untouched game (nine scripted battles, campaigns and Sandbox) before any visual work, and `golden.test.js` replays it. Re-record (`node tests/golden.js --record`) only when a rule is meant to change. No logic file was edited in this phase.
+2. **One kit, two material families.** `modelkit3d.js` builds every hull and fort from vertex-coloured parts merged into a few meshes. Planking, shot holes, torn sails, falling masts, scorching and the signal's gold light are shader uniforms, not separate models, so a flagship is about four draw calls and damage costs no new geometry.
+3. **Damage is a look, worked out from health and ship id** (`damageLook`): clean above 75%, then light, heavy, critical. The same ship always breaks the same way, two ships differ, and nothing is stored in the game's state.
+4. **Sunk ships leave the game at once, as before;** what sinks is only a picture (`rd.sinking`), so it can't be shot, block a channel or hold up a wave. There are six ways down and four sizes of duration. A magazine explodes only on the two big types (about 1 in 7 liners, 3 in 10 flagships).
+5. **A ship's heading follows the chord of her route from stern to bow,** so she swings through corners. Her middle stays exactly where the game has her.
+6. **Wakes are ribbons laid along the path really sailed,** all in one mesh with fixed room, instead of loose puffs. They bend round corners and take the foam colour of each battle.
+7. **One gun per emplacement at every level.** Upgrades change the works (gabions and boards, timber on stone, a stone fort with brass and colours), the crew and the stores. More barrels would suggest more shots than the rules fire.
+8. **HMS Victory's rolling broadside is only shown.** The game fires once a side; flashes, smoke and gun recoil ripple bow to stern over 0.42 s.
+9. **The signal lights only what it quickens.** Semaphore stations have no guns, so they stay unlit. The quotation overlay is the old one, not doubled.
+10. **Effects thin themselves.** Particles, planks, rings and splashes have fixed pools; when the pools fill or frames run long, decoration goes first and flashes, hits and damage smoke last. Low quality has smaller pools and simpler hulls. Pause freezes them; clearing the sea, resetting or changing battle empties them.
+11. **The Fireship dock's portrait stands on a slice of beach and sea,** because its piles go down to the sea bed and looked like stilts on a plain card.
+12. **A little moonlight is added to hulls and works at night** so they read against the Nile's last waves. The scenery's light is unchanged.

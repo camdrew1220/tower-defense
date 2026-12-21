@@ -445,6 +445,7 @@
           // The signal: a band of gold light crosses the line of batteries, then brass and iron keep a gleam.
           "float sw = uAlly * uSignal.z * (1.0 - smoothstep(0.0, 1.5, abs(vWP.x - uSignal.x)));",
           "float gl = uAlly * uSignal.y * (kd > 3.5 ? 0.8 : 0.2) * (0.8 + 0.2 * sin(uTime * 3.0 + vWP.x));",
+          "totalEmissiveRadiance += diffuseColor.rgb * vec3(0.8, 0.88, 1.1) * uNight * 0.16;", // moonlight, so guns and hulls read at the Nile by night
           "float bu = uBuilt.w * (1.0 - smoothstep(0.4, 0.75, distance(vWP, uBuilt.xy)));",
           "totalEmissiveRadiance += vec3(1.0, 0.72, 0.28) * (sw * 0.6 + gl + bu * 0.42) * (0.35 + diffuseColor.rgb);"
         ].join("\n")
