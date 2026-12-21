@@ -223,7 +223,7 @@
     flowerNile: { mode: "sway", cast: false, geo: function () { return flowers(0x7a9a48, [0xe87a9a, 0xf2e0e8, 0xe8607a]); } },
     rockSand: { blob: 0.09, geo: function () { return J([rock(0.08, 0xc8a06a, 0, 0.03, 0, 1.3, 0.7, 1, 1), rock(0.05, 0xb48c5a, 0.08, 0.02, 0.04, 1, 0.8, 1, 2)]); } },
     rockSand2: { blob: 0.07, geo: function () { return J([rock(0.07, 0xd2ac72, 0, 0.04, 0, 1, 1.1, 1, 5)]); } },
-    houseFlat: { blob: 0.2, win: [[0.07, 0.1, 0.121, 0], [-0.07, 0.1, -0.121, Math.PI]], geo: function () {
+    houseFlat: { blob: 0.2, chimney: [-0.08, 0.2, 0.06], win: [[0.07, 0.1, 0.121, 0], [-0.07, 0.1, -0.121, Math.PI]], geo: function () {
       return J([box(0.28, 0.18, 0.24, 0xe6d3aa, 0, 0, 0), box(0.29, 0.02, 0.25, 0xd4bc90, 0, 0.18, 0),
         box(0.29, 0.03, 0.012, 0xe6d3aa, 0, 0.19, 0.12), box(0.29, 0.03, 0.012, 0xe6d3aa, 0, 0.19, -0.12),
         box(0.012, 0.03, 0.25, 0xe6d3aa, 0.14, 0.19, 0), box(0.012, 0.03, 0.25, 0xe6d3aa, -0.14, 0.19, 0),
@@ -231,7 +231,7 @@
         box(0.08, 0.004, 0.08, 0xc0504a, 0.06, 0.24, -0.04), cyl(0.004, 0.004, 0.06, 4, 0x6a4a2a, 0.02, 0.19, -0.08), cyl(0.004, 0.004, 0.06, 4, 0x6a4a2a, 0.1, 0.19, 0),
         box(0.06, 0.012, 0.1, 0xcdb48a, 0.17, 0.0, 0.04), box(0.06, 0.012, 0.06, 0xcdb48a, 0.17, 0.06, 0.06), box(0.06, 0.012, 0.04, 0xcdb48a, 0.17, 0.12, 0.07)]);
     } },
-    houseTall: { blob: 0.17, win: [[0.0, 0.2, 0.101, 0], [0.0, 0.08, -0.101, Math.PI]], geo: function () {
+    houseTall: { blob: 0.17, chimney: [0.04, 0.38, -0.04], win: [[0.0, 0.2, 0.101, 0], [0.0, 0.08, -0.101, Math.PI]], geo: function () {
       return J([box(0.2, 0.28, 0.2, 0xdcc49a, 0, 0, 0), box(0.21, 0.02, 0.21, 0xc8ae84, 0, 0.28, 0),
         box(0.12, 0.08, 0.1, 0xdcc49a, 0.04, 0.3, -0.04), box(0.05, 0.09, 0.005, 0x4a3020, 0.05, 0, 0.101),
         box(0.26, 0.11, 0.14, 0xe8d8b2, -0.2, 0, 0.03), box(0.27, 0.015, 0.15, 0xc8ae84, -0.2, 0.11, 0.03)]);
@@ -724,7 +724,7 @@
       });
       // Footpaths between the houses, wandering a little.
       homes.sort(function (a, b) { return Math.atan2(a.z - anchor.r - 0.5, a.x - anchor.c - 0.5) - Math.atan2(b.z - anchor.r - 0.5, b.x - anchor.c - 0.5); });
-      for (var h = 0; h + 1 < homes.length; h++) wander(homes[h], homes[h + 1], P.paths ? 0.06 : 0.04, h);
+      for (var h = 0; h + 1 < homes.length; h++) wander(homes[h], homes[h + 1], P.paths ? 0.075 : 0.045, h);
       // A dock where the village meets open water, with boats.
       var dt = null;
       near.concat([anchor]).forEach(function (t) { if (!dt && t.coast && seaward(t)) dt = t; });

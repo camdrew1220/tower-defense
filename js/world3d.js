@@ -518,7 +518,7 @@
         var ex = s[0] + dx * t - x, ez = s[1] + dz * t - z;
         best = Math.min(best, Math.sqrt(ex * ex + ez * ez) - (s[4] || 0.05));
       }
-      if (best < 0.03) out.lerp(tmpB.set(P.path), Math.min(1, (0.03 - best) / 0.03) * 0.75);
+      if (best < 0.03) out.lerp(tmpB.set(P.path), Math.min(1, (0.03 - best) / 0.03) * 0.85);
     }
     return out;
   }
