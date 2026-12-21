@@ -6,6 +6,7 @@
   <title>England Expects</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/hud.css">
+  <link rel="stylesheet" href="css/menus.css">
 </head>
 <body>
   <div id="app">
@@ -22,7 +23,7 @@
       <nav class="title-menu" aria-label="Main menu">
         <button class="menu-primary" data-action="to-select"><span class="menu-label">Set Sail</span></button>
         <div class="menu-secondary-row">
-          <button class="menu-secondary" data-action="title-sandbox" title="Try every battery and upgrade freely">Sandbox</button>
+          <button class="menu-secondary" data-action="title-sandbox" id="title-sandbox">Sandbox</button>
           <button class="menu-secondary" data-action="to-settings">Settings</button>
         </div>
         <blockquote class="title-quote">
@@ -35,16 +36,6 @@
     <!-- Battle select: Nelson's chart desk (built by js/chartdesk.js) -->
     <section id="screen-select" class="screen" hidden>
       <div id="chart-desk" class="chart-desk"></div>
-      <!-- Sandbox: pick a map to try batteries on -->
-      <div id="sandbox-pick" class="overlay-card parchment" hidden>
-        <h2>Sandbox</h2>
-        <p>Unlimited prize money, every battery (HMS Victory too), free upgrades and endless lives. You send the ships. Nothing is saved.</p>
-        <div class="panel-label">Choose a map</div>
-        <div class="menu-buttons" id="sandbox-maps"></div>
-        <div class="menu-buttons">
-          <button class="brass small" data-action="sandbox-close">Cancel</button>
-        </div>
-      </div>
     </section>
 
     <!-- The battle -->
@@ -101,7 +92,7 @@
                 <li><span class="key">S</span> Raise the signal</li>
                 <li><span class="key">R</span> Reset the view</li>
               </ul>
-              <label><input type="checkbox" class="controls-tip-never"> Don&rsquo;t show again</label>
+              <label><input type="checkbox" class="check on-paper controls-tip-never"> Don&rsquo;t show again</label>
             </div>
 
             <!-- Pause, settings, victory and defeat all show here, over the battle -->
@@ -157,36 +148,62 @@
       </main>
     </section>
 
+    <!-- Sandbox: pick a map to try batteries on. Opens over the title or the chart. -->
+    <div id="sandbox-pick" class="modal" role="dialog" aria-modal="true" aria-labelledby="sandbox-title" hidden>
+      <div class="document" data-corners tabindex="-1">
+        <canvas class="document-paper" aria-hidden="true"></canvas>
+        <header class="document-head">
+          <span class="document-badge" data-art="badge"></span>
+          <p class="document-office">By Order of the Admiralty</p>
+          <h2 id="sandbox-title">Sandbox</h2>
+          <p class="document-sub">Independent Naval Exercises</p>
+          <div class="document-rule" data-art="rule"></div>
+        </header>
+        <p class="document-text">Unlimited prize money, endless lives, every battery (HMS Victory too) and free upgrades. You send the enemy&rsquo;s ships yourself. Nothing here is saved to your campaign.</p>
+        <div id="sandbox-maps" class="map-plates" role="group" aria-label="Choose a map"></div>
+        <button type="button" class="plate document-cancel" data-action="sandbox-close">Cancel</button>
+      </div>
+    </div>
+
     <!-- Settings: shown from the title or the pause menu -->
-    <div id="settings" class="modal" hidden>
-      <div class="overlay-card parchment settings-card">
-        <h2>Settings</h2>
-        <h3 class="settings-head">Sound</h3>
+    <div id="settings" class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+      <div class="navy-panel settings-panel" data-corners tabindex="-1">
+        <button type="button" class="desk-close" data-action="close-settings" aria-label="Close settings" data-icon="close"></button>
+        <header class="desk-head">
+          <span class="panel-crest" data-icon="anchor"></span>
+          <h2 id="settings-title">Settings</h2>
+          <div class="panel-rule" data-art="rule"></div>
+        </header>
+
+        <h3 class="panel-section"><span>Sound</span></h3>
         <div id="set-volumes"></div>
-        <label class="setting check">
-          <input type="checkbox" id="set-mute"> <span>Mute all sound (M)</span>
+        <label class="check-row">
+          <input type="checkbox" class="check" id="set-mute"> <span>Mute all sound</span> <i class="key">M</i>
         </label>
-        <h3 class="settings-head">Graphics</h3>
-        <div class="setting choice" id="set-quality-row">
-          <span>Quality</span>
-          <div class="seg" role="radiogroup" aria-label="Graphics quality">
-            <button type="button" class="seg-btn" data-quality="low" role="radio">Low</button>
-            <button type="button" class="seg-btn" data-quality="high" role="radio">High</button>
+
+        <h3 class="panel-section"><span>Graphics</span></h3>
+        <div class="set-row" id="set-quality-row">
+          <span class="set-label" id="set-quality-label">Quality</span>
+          <div class="segments" role="radiogroup" aria-labelledby="set-quality-label">
+            <button type="button" data-quality="low" role="radio">Low</button>
+            <button type="button" data-quality="high" role="radio">High</button>
           </div>
         </div>
-        <p class="small-print setting-note" id="set-quality-note"></p>
-        <div class="setting choice">
-          <span>Camera</span>
-          <button type="button" class="brass small" data-action="reset-camera">Reset the view (R)</button>
+        <p class="set-note" id="set-quality-note"></p>
+        <div class="set-row">
+          <span class="set-label">Camera</span>
+          <button type="button" class="plate" data-action="reset-camera"><span data-icon="compass"></span> Reset the view <i class="key">R</i></button>
         </div>
-        <h3 class="settings-head">Help</h3>
-        <label class="setting check">
-          <input type="checkbox" id="set-tutorial"> <span>Show tutorial tips at The Nile</span>
+
+        <h3 class="panel-section"><span>Help</span></h3>
+        <label class="check-row">
+          <input type="checkbox" class="check" id="set-tutorial"> <span>Show tutorial tips at The Nile</span>
         </label>
-        <p class="small-print" id="set-note"></p>
-        <div class="menu-buttons">
-          <button class="brass" data-action="close-settings">Done</button>
-        </div>
+
+        <footer class="panel-foot">
+          <button type="button" class="crimson" data-action="close-settings">Done</button>
+          <p class="set-note" id="set-note"></p>
+        </footer>
       </div>
     </div>
   </div>
@@ -224,6 +241,8 @@
   <script src="js/chartdesk.js"></script>
   <script src="js/hudart.js"></script>
   <script src="js/tooltips.js"></script>
+  <script src="js/modal.js"></script>
+  <script src="js/previews.js"></script>
   <script src="js/screens.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>

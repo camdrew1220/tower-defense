@@ -56,7 +56,7 @@ Every battery has three levels, and each level looks grander. Fireship docks and
 - HMS Victory is at her best moored inside a bend, where her broadsides reach two stretches of channel.
 
 ## Sandbox
-A place to try batteries and upgrades freely. Press **Sandbox** on the Admiralty chart and pick any of the three maps (it's always open, even before you've won anything).
+A place to try batteries and upgrades freely. Press **Sandbox** on the title screen or the Admiralty chart and pick any of the three maps (it's always open, even before you've won anything).
 
 - Prize money and lives are unlimited (shown as ∞). Every battery is available, HMS Victory too, upgrades are free and instant, and selling gives back everything.
 - No waves come on their own. In the **Send ships** panel pick a ship (any of the six, Raider and Flagship included), pick 1, 5 or 10, and press **Send**. **Clear the sea** removes every ship; **Reset map** removes every battery.

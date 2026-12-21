@@ -27,6 +27,7 @@ test("scripts load in dependency order", () => {
   assert.ok(at("render2d.js") < at("render.js") && at("render3d.js") < at("render.js"));
   assert.ok(at("render.js") < at("ui.js") && at("ui.js") < at("main.js"));
   assert.ok(at("render.js") < at("hudart.js") && at("hudart.js") < at("tooltips.js") && at("tooltips.js") < at("ui.js"));
+  assert.ok(at("tooltips.js") < at("modal.js") && at("modal.js") < at("previews.js") && at("previews.js") < at("screens.js"));
   assert.ok(at("controls.js") < at("tutorial.js") && at("tutorial.js") < at("ui.js"));
   assert.ok(at("render.js") < at("title3d.js") && at("title3d.js") < at("screens.js"));
   assert.ok(at("chartgeo-data.js") < at("chartgeo.js") && at("chartgeo.js") < at("chartdesk.js") && at("chartdesk.js") < at("screens.js"));

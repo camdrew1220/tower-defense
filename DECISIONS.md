@@ -298,3 +298,17 @@ Cameron asked for a Napoleonic naval command interface in battle, with no change
 10. **Restraint in combat:** number changes only change colour, at most about three times a second; every number has reserved width; the motto shows for 4.5 s of the signal's 10. The only constant motion is the five small signal flags. `prefers-reduced-motion` turns the rest off.
 11. **Settings opened from the title keep the old card,** because the title was not to change; opened from a battle they match the battle.
 12. **Fonts:** Baskerville for headings and Palatino for reading, both on every Mac, with Georgia behind them. No font files, as before.
+
+## Remaining menus, end of visual phase 2 (2026-12-21)
+
+Cameron asked for every leftover old menu to match the battle's interface, with the title scene, the chart, the HUD and all behaviour kept. Restore point: main at `0d79a13` (local tag `checkpoint/before-menus`).
+
+1. **What was old:** the Settings popup (two different looks), the Sandbox picker, the chart's Back and Sandbox plates, the browser's own tooltips on the title and chart, the checkbox in the Admiralty Instructions, the striped page background, and panels that vanished in one frame. The game has no confirmation or reset-progress dialogs, and none were added.
+2. **One Settings panel everywhere.** This replaces decision 11 above: the title's scene is untouched, but its Settings is now the same navy panel as in battle. Navy is for controls, parchment for orders.
+3. **Panels and form controls are shared styles in `css/menus.css`,** so a new menu needs no new look. The old brass, parchment and card styles are deleted.
+4. **The Sandbox opens over the title or the chart, wherever it was asked for.** It used to belong to the chart, so the title's button sailed to the chart first and Cancel left you there.
+5. **The map plates are the real maps,** rendered once from a fixed camera by `previews.js` in a throwaway WebGL context when the document first opens, then kept as images. They can never disagree with the maps, and the project bans image files. Until each is ready its plate shows a compass on paper. They are always drawn at High. Without WebGL the flat chart view is used.
+6. **Closing takes 170 ms, but its effect is immediate:** the game resumes at once, while the fading panel still covers the screen so a second click can't reach what is beneath. The screens beneath are `inert`, so Tab stays in the panel.
+7. **Focus returns to the button that opened a panel only for keyboard users.** After a mouse click it would leave Enter on "Settings" when the title's Enter should set sail.
+8. **Keyboard fixes found on the way:** Escape now closes Settings while a slider or checkbox has the focus, and Enter on the title's focused Sandbox or Settings button opens that, not the chart.
+9. **`webglAvailable()` is asked once.** Settings asked on every step of a slider, and each probe opened another WebGL context, so a long drag could make the browser drop the battle's own.
