@@ -360,7 +360,7 @@
     "  float gone = 0.0; int m = int(aPart.x + 0.5);",
     "  if (m > 0) {",
     "    vec4 F = m == 1 ? uFall[0] : m == 2 ? uFall[1] : uFall[2];",
-    "    if (F.w > 0.002 && ref >= F.y - 0.001) { eeTurn(p, n, vec3(F.x, F.y, 0.0), vec3(cos(F.z), 0.0, sin(F.z)), F.w); gone = F.w; }",
+    "    if (abs(F.w) > 0.002 && ref >= F.y - 0.001) { eeTurn(p, n, vec3(F.x, F.y, 0.0), vec3(cos(F.z), 0.0, sin(F.z)), F.w); gone = abs(F.w); }",
     "  }",
     "  if (uSplit > 0.0) { eeTurn(p, n, vec3(0.0), vec3(0.0, 0.0, 1.0), aPart.y * uSplit); p.x += aPart.y * uSplit * 0.12; }",
     "  return gone;",
