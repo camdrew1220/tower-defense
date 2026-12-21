@@ -20,12 +20,21 @@
     try { localStorage.setItem(QUALITY_KEY, q === "low" ? "low" : "high"); } catch (e) { /* private mode */ }
   }
 
+  // Asked once and remembered. Settings asks on every step of a slider, and
+  // each probe was a live context: enough of them and the browser drops the
+  // battle's own.
+  var available = null;
   function webglAvailable() {
     if (typeof window.THREE === "undefined") return false;
+    if (available !== null) return available;
     try {
       var c = document.createElement("canvas");
-      return !!(window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl")));
-    } catch (e) { return false; }
+      var gl = window.WebGLRenderingContext && (c.getContext("webgl2") || c.getContext("webgl"));
+      available = !!gl;
+      var ext = gl && gl.getExtension("WEBGL_lose_context");
+      if (ext) ext.loseContext();
+    } catch (e) { available = false; }
+    return available;
   }
 
   // One WebGL renderer per canvas, reused for every battle (browsers allow

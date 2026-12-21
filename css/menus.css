@@ -51,7 +51,7 @@
 .panel-rule { width: 60%; margin: 0.35em auto 0; color: var(--h-brass); }
 .panel-rule svg { height: 0.85em; }
 .desk-close {
-  position: absolute; z-index: 1; right: 1.15em; top: 1.15em; padding: 0.4em; cursor: pointer; color: var(--h-brass-hi);
+  position: absolute; z-index: 1; right: 2em; top: 2em; padding: 0.4em; cursor: pointer; color: var(--h-brass-hi);
   background: var(--h-navy-1); border: 1px solid rgba(194, 160, 90, 0.5); border-radius: 50%;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s, transform 0.08s;
 }

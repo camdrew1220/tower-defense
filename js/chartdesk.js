@@ -1572,9 +1572,9 @@
     paintDispatch(el("cd-dispatch-paper"), D.offsetWidth, D.offsetHeight, S.dpr);
   }
 
-  // A dispatch: aged paper with a worn edge, folded in three (and once down
-  // the middle, for a wide sheet). The Sandbox document is on it too.
-  function paintDispatch(cv, w, h, k, wide) {
+  // A dispatch: aged paper with a worn edge. The Sandbox document is
+  // on it too.
+  function paintDispatch(cv, w, h, k) {
     cv.width = Math.round(Math.max(10, w) * k); cv.height = Math.round(Math.max(10, h) * k);
     var g = cv.getContext("2d"), F = { w: cv.width, h: cv.height };
     var out = [], r = rng(31), step = 6 * k;
@@ -1591,11 +1591,6 @@
       gr.addColorStop(0, "rgba(90,60,30,0)"); gr.addColorStop(0.48, "rgba(90,60,30,0.1)"); gr.addColorStop(0.52, "rgba(255,250,235,0.35)"); gr.addColorStop(1, "rgba(90,60,30,0)");
       g.fillStyle = gr; g.fillRect(0, y - 18 * k, F.w, 36 * k);
     });
-    if (wide) {
-      var m = F.w / 2, gm = g.createLinearGradient(m - 18 * k, 0, m + 18 * k, 0);
-      gm.addColorStop(0, "rgba(90,60,30,0)"); gm.addColorStop(0.48, "rgba(90,60,30,0.1)"); gm.addColorStop(0.52, "rgba(255,250,235,0.35)"); gm.addColorStop(1, "rgba(90,60,30,0)");
-      g.fillStyle = gm; g.fillRect(m - 18 * k, 0, 36 * k, F.h);
-    }
     tracePoly(g, out);
     [[40, 0.04], [16, 0.07], [5, 0.12]].forEach(function (b) { g.lineWidth = b[0] * k; g.strokeStyle = "rgba(118, 74, 30, " + b[1] + ")"; g.stroke(); });
     g.restore();

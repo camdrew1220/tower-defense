@@ -16,7 +16,7 @@
   // Where the camera stands and looks, in tiles (y is up).
   var VIEWS = {
     nile: { at: [2, 5, 14], to: [6, 0, 6] },             // palms, sandstone and the old monument
-    copenhagen: { at: [13, 4, 12.5], to: [18.8, 0, 6.8], fog: [13, 5, 13] }, // red roofs and pines in the mist
+    copenhagen: { at: [13, 4, 12.5], to: [18.8, 0, 6.8], fog: [13, 4, 12.5] }, // red roofs and pines in the mist
     trafalgar: { at: [14, 6, 15], to: [19, 0, 8] }        // white houses over a blue bay
   };
   var DEFAULT_VIEW = { at: [10, 12, 19], to: [10, 0, 6] };

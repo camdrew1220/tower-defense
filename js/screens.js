@@ -227,13 +227,13 @@
     btn.innerHTML = '<span class="map-view">' + EE.hudart.icon("compass") + '<img alt="" draggable="false"><span class="map-mark">' + EE.hudart.icon("anchor") + "</span></span>" +
       '<strong class="map-name"></strong><em class="map-place"></em>';
     btn.querySelector(".map-name").textContent = b.name;
-    btn.querySelector(".map-place").textContent = placeAndYear(b.id).replace(/^Off /, "");
+    btn.querySelector(".map-place").textContent = placeAndYear(b.id).replace(/^Off /, "").replace("'", "\u2019");
     return btn;
   }
 
   function paintDocument() {
     var cv = document.querySelector("#sandbox-pick .document-paper"), doc = cv.parentNode;
-    EE.chartdesk.paintDispatch(cv, doc.offsetWidth, doc.offsetHeight, Math.min(window.devicePixelRatio || 1, 2), doc.offsetWidth > doc.offsetHeight);
+    EE.chartdesk.paintDispatch(cv, doc.offsetWidth, doc.offsetHeight, Math.min(window.devicePixelRatio || 1, 2));
   }
 
   function openSettings(app, open) {
