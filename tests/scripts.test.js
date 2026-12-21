@@ -28,6 +28,8 @@ test("scripts load in dependency order", () => {
   assert.ok(at("render.js") < at("ui.js") && at("ui.js") < at("main.js"));
   assert.ok(at("controls.js") < at("tutorial.js") && at("tutorial.js") < at("ui.js"));
   assert.ok(at("render.js") < at("title3d.js") && at("title3d.js") < at("screens.js"));
+  assert.ok(at("chartgeo-data.js") < at("chartgeo.js") && at("chartgeo.js") < at("chartdesk.js") && at("chartdesk.js") < at("screens.js"));
+  assert.ok(at("vendor/three.min.js") < at("chartdesk.js"));
   assert.ok(at("vendor/three.min.js") < at("titlemodels3d.js") && at("titlemodels3d.js") < at("title3d.js"));
   assert.strictEqual(scripts[scripts.length - 1], "js/main.js");
 });
