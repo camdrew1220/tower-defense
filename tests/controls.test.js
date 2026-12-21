@@ -81,7 +81,8 @@ test("panel rows show a semaphore boost on range and reload", () => {
   assert.match(rows.Range, /\+15%/);
   assert.match(rows.Reload, /\+15%/);
   assert.strictEqual(rows.Raiders, "Yes");
-  assert.ok(C.towerInfo(s, tower).upgradeChanges.some((c) => /Damage 7 \u2192 10/.test(c)));
+  const lv = T.TOWER_TYPES.marines.levels;
+  assert.ok(C.towerInfo(s, tower).upgradeChanges.some((c) => c === "Damage " + lv[0].damage + " \u2192 " + lv[1].damage));
 });
 
 test("a booster battery shows its boost and has no aim or Raiders row", () => {

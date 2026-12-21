@@ -17,8 +17,8 @@
       blurb: "Cheap and quick-firing muskets. One ship at a time. Can hit Raiders.",
       levels: [
         { range: 2.5, reload: 0.65, damage: 7 },
-        { range: 2.8, reload: 0.5, damage: 10, upgradeCost: 45 },
-        { range: 3.1, reload: 0.4, damage: 14, upgradeCost: 80 }
+        { range: 2.9, reload: 0.48, damage: 11, upgradeCost: 50 },
+        { range: 3.3, reload: 0.38, damage: 16, upgradeCost: 90 }
       ]
     },
     carronade: {
