@@ -64,3 +64,20 @@ test("ghost sails only before the first wave; raider route shows when raiders ar
 test("no ghost in the sandbox", () => {
   assert.ok(!R.showGhost(S.createSandbox("nile")));
 });
+
+test("route chevrons: clear before wave 1 and while placing, faint in combat", () => {
+  const state = G.createGame("nile");
+  const L = R.LANE_LEVEL;
+  assert.strictEqual(R.laneLevel(state, false), L.first);
+  assert.strictEqual(R.laneLevel(state, true), L.placing);
+  G.startNextWave(state);
+  assert.strictEqual(R.laneLevel(state, false), L.combat);
+  assert.strictEqual(R.laneLevel(state, true), L.placing, "placing a battery mid-wave shows the route again");
+  state.phase = "build"; state.enemies = [];
+  assert.strictEqual(R.laneLevel(state, false), L.between);
+  assert.ok(L.combat < L.between && L.between < L.first);
+  const sb = S.createSandbox("nile");
+  assert.strictEqual(R.laneLevel(sb, false), L.between);
+  sb.enemies = [{}];
+  assert.strictEqual(R.laneLevel(sb, false), L.combat);
+});

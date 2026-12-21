@@ -4,6 +4,7 @@
 //   marks(path, opts): drifting chevrons along a route.
 //   ghost(path, t, opts): the preview ship's place on its loop.
 //   showGhost(state), raidersNext(state), showRaiderRoute(state): when.
+//   laneLevel(state, placing): how bright the chevrons should be.
 (function () {
   "use strict";
   var mapApi = typeof module !== "undefined" ? require("./map.js") : window.EE.map;
@@ -107,7 +108,20 @@
     return state.enemies.some(function (e) { return e.raider; }) || raidersNext(state);
   }
 
+  // How bright the route's chevrons should be (0..1): clear before the first
+  // wave and while a battery is being placed, softer between waves, faint
+  // while ships are fighting (the battle is the thing to watch then).
+  var LANE_LEVEL = { first: 0.42, placing: 0.32, between: 0.22, combat: 0.05, over: 0.08 };
+  function laneLevel(state, placing) {
+    if (state.phase === "won" || state.phase === "lost") return LANE_LEVEL.over;
+    if (placing) return LANE_LEVEL.placing;
+    if (state.phase === "wave" || state.enemies.length) return LANE_LEVEL.combat;
+    if (!state.sandbox && state.waveIndex === -1) return LANE_LEVEL.first;
+    return LANE_LEVEL.between;
+  }
+
   var api = {
+    LANE_LEVEL: LANE_LEVEL, laneLevel: laneLevel,
     GHOST: GHOST, routeEnds: routeEnds, marks: marks, ghost: ghost, headingAt: headingAt,
     showGhost: showGhost, ghostType: ghostType, raidersNext: raidersNext, showRaiderRoute: showRaiderRoute
   };

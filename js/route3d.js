@@ -2,6 +2,7 @@
 //   - A lane of faint glowing chevrons on the water, drifting the way ships
 //     sail (brighter between waves, dimmer while fighting).
 //   - The Raiders' shortcut in red chevrons, when Raiders are afloat or due.
+//   - Red and green buoys on the outside of the channel's bends.
 //   - An enemy buoy with a French tricolour where ships come in, and a red
 //     boom across the channel at the line they must not pass.
 //   - Before the first wave, a ghost ship sails the route and lights the
@@ -12,8 +13,8 @@
   "use strict";
   var EE = window.EE;
 
-  var LANE = { spacing: 0.7, speed: 0.55, lift: 0.07, size: 0.26 };
-  var COLOR_MAIN = new THREE.Color(0xfff0c8), COLOR_RAIDER = new THREE.Color(0xff5a3c);
+  var LANE = { spacing: 0.8, speed: 0.45, lift: 0.06, size: 0.19 };
+  var COLOR_MAIN = new THREE.Color(0xffe4b0), COLOR_RAIDER = new THREE.Color(0xff5a3c);
   var tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(1, 1, 1);
   var tmpC = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
 
@@ -21,7 +22,7 @@
 
   // A flat chevron pointing along +x.
   function chevronGeometry(size) {
-    var s = new THREE.Shape(), w = size, t = size * 0.42;
+    var s = new THREE.Shape(), w = size, t = size * 0.3;
     s.moveTo(w * 0.5, 0);
     s.lineTo(-w * 0.35, w * 0.6);
     s.lineTo(-w * 0.35 - t * 0.7, w * 0.6);
@@ -195,6 +196,50 @@
     return gp.dist;
   }
 
+  // ---------- channel buoys at the turns ----------
+  // Red and green can buoys moored on the outside of each bend of the main
+  // route, as a pilot would mark a channel. Purely decoration.
+  function buildTurnBuoys(rd) {
+    var map = rd.map, pts = map.path.points, spots = [];
+    for (var i = 1; i < pts.length - 1; i++) {
+      var p = pts[i], a = pts[i - 1], b = pts[i + 1];
+      if (p.x < 0.3 || p.y < 0.3 || p.x > map.cols - 0.3 || p.y > map.rows - 0.3) continue;
+      var ix = p.x - a.x, iz = p.y - a.y, il = Math.hypot(ix, iz) || 1, ox = b.x - p.x, oz = b.y - p.y, ol = Math.hypot(ox, oz) || 1;
+      var dx = ix / il - ox / ol, dz = iz / il - oz / ol, dl = Math.hypot(dx, dz);
+      if (dl < 0.1) continue;
+      var turnLeft = (ix * oz - iz * ox) < 0; // which hand the bend's outside lies on
+      for (var off = 0.4; off >= 0.28; off -= 0.04) {
+        var x = p.x + dx / dl * off, z = p.y + dz / dl * off;
+        if (EE.world3d.groundAt(x, z) < -0.14) { spots.push({ x: x, z: z, red: turnLeft, ph: i * 1.7 }); break; }
+      }
+    }
+    if (!spots.length) return null;
+    var parts = [
+      new THREE.CylinderGeometry(0.045, 0.055, 0.1, 10).translate(0, 0.02, 0),
+      new THREE.CylinderGeometry(0.047, 0.047, 0.02, 10).translate(0, 0.08, 0),
+      new THREE.CylinderGeometry(0.04, 0.045, 0.06, 10).translate(0, 0.12, 0),
+      new THREE.CylinderGeometry(0.006, 0.006, 0.1, 4).translate(0, 0.2, 0)
+    ];
+    var shades = [1, 0.25, 1, 0.3], pos = [], col = [];
+    parts.forEach(function (g, i) {
+      var ng = g.toNonIndexed(), pa = ng.attributes.position.array;
+      for (var k = 0; k < pa.length; k++) pos.push(pa[k]);
+      for (var v = 0; v < pa.length / 3; v++) col.push(shades[i], shades[i], shades[i]);
+      ng.dispose(); g.dispose();
+    });
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    var mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, flatShading: true }), spots.length);
+    spots.forEach(function (s, i) { mesh.setColorAt(i, new THREE.Color(s.red ? 0xc23a2c : 0x2f8a4a)); });
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.castShadow = rd.quality === "high";
+    rd.groups.markers.add(mesh);
+    return { mesh: mesh, spots: spots };
+  }
+
   // ---------- init and update ----------
 
   function laneCount(path) { return Math.ceil(path.length / LANE.spacing) + 2; }
@@ -219,14 +264,15 @@
     R.boom.position.set(ends.exit.x, 0, ends.exit.y);
     R.boom.rotation.y = -ends.exit.angle;
     rd.groups.markers.add(R.boom);
+    R.turns = buildTurnBuoys(rd);
   }
 
-  function update(rd, state, dt, time) {
+  function update(rd, state, dt, time, view) {
     var R = rd.route;
     if (!R) return;
-    var building = state.phase === "build";
-    var k = Math.min(1, dt * 2.5);
-    R.level += ((building ? 0.36 : 0.16) - R.level) * k;
+    var placing = !!(view && view.buildType);
+    var k = Math.min(1, Math.max(dt, 1 / 60) * 2.5); // eases even while paused
+    R.level += (EE.route.laneLevel(state, placing) - R.level) * k;
 
     // Ghost before the first wave.
     var trail = null;
@@ -236,7 +282,7 @@
 
     if (R.lanes.raider) {
       var showR = EE.route.showRaiderRoute(state);
-      R.raiderLevel += ((showR ? 0.5 : 0) - R.raiderLevel) * k;
+      R.raiderLevel += ((showR ? Math.max(0.12, R.level * 1.3) : 0) - R.raiderLevel) * k;
       var rTrail = null;
       if (EE.route.raidersNext(state)) rTrail = sailGhost(rd, "raiderGhost", "raider", COLOR_RAIDER, rd.map.raiderPath, R.lanes.raider.ends, time, dt, 1.2);
       else dropGhost(rd, "raiderGhost");
@@ -258,6 +304,15 @@
     });
     boom.userData.stripe.position.y = seaH(boom.position.x, boom.position.z, time) + LANE.lift;
     boom.userData.stripe.material.opacity = 0.4 + 0.2 * Math.sin(time * 2.2);
+
+    if (R.turns) {
+      R.turns.spots.forEach(function (s, i) {
+        tmpQ.setFromEuler(new THREE.Euler(Math.sin(time * 1.4 + s.ph) * 0.1, 0, Math.sin(time * 1.1 + s.ph * 2) * 0.1));
+        tmpM.compose(tmpP.set(s.x, seaH(s.x, s.z, time) - 0.03, s.z), tmpQ, tmpS.set(1, 1, 1));
+        R.turns.mesh.setMatrixAt(i, tmpM);
+      });
+      R.turns.mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   var api = { init: init, update: update, LANE: LANE };
