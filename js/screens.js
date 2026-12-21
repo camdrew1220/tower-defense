@@ -347,6 +347,7 @@
       switch (btn.dataset.action) {
         case "to-title": app.showScreen("title"); break;
         case "sandbox-open": openSandboxPick(true); break;
+        case "title-sandbox": app.quitToChart(); openSandboxPick(true); break;
         case "sandbox-close": openSandboxPick(false); break;
         case "to-select": app.quitToChart(); break;
         case "to-settings": openSettings(app, true); break;
