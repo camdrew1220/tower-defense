@@ -127,6 +127,7 @@
     var canUpgrade = typeof gameApi.upgradeTower === "function" && typeof towersApi.upgradeCost === "function";
     var cost = canUpgrade ? towersApi.upgradeCost(tower) : null;
     var level = typeof tower.level === "number" ? tower.level : 1;
+    var next = canUpgrade ? nextTower(tower) : null;
     return {
       name: def.name, blurb: def.blurb || "", level: level, maxLevel: canUpgrade ? 3 : 1,
       upgradeCost: cost, upgradable: canUpgrade && cost !== null && cost !== undefined,
@@ -136,7 +137,7 @@
       hitsRaiders: def.hitsRaiders !== false, targetMode: tower.targetMode || "first",
       fires: firesShots(def), boost: tower.boost || 0,
       modes: firesShots(def) ? towersApi.TARGET_MODES : [],
-      stats: statRows(def, tower), upgradeChanges: upgradeChanges(def, level),
+      stats: statRows(def, tower), nextStats: next ? statRows(def, next) : [], upgradeChanges: upgradeChanges(def, level),
       log: shipsLog(tower)
     };
   }
@@ -181,6 +182,15 @@
     if (boost) rows.forEach(function (r) { if (r[0] === "Reload") r[1] += " (+" + pct(boost) + ")"; });
     if (!isBooster(def)) rows.push(["Raiders", def.hitsRaiders === false ? "No" : "Yes"]);
     return rows;
+  }
+
+  // A copy of the battery one level up (null at the top), so the panel can
+  // show the next level's numbers worded exactly like the current ones,
+  // boosts included. The battery itself is untouched.
+  function nextTower(tower) {
+    if (typeof towersApi.levelUp !== "function") return null;
+    var copy = Object.assign({}, tower);
+    return towersApi.levelUp(copy) ? copy : null;
   }
 
   // What the next upgrade changes, as "Damage 7 → 10" strings.
@@ -230,7 +240,8 @@
     });
     return rows.map(function (r) {
       var def = enemiesApi.ENEMY_TYPES[r.type] || { name: r.type };
-      return { type: r.type, name: def.name, count: r.count, flotillas: r.flotillas || 0, boss: !!def.boss, note: SHIP_NOTES[r.type] || "" };
+      return { type: r.type, name: def.name, count: r.count, flotillas: r.flotillas || 0, boss: !!def.boss,
+        lives: def.lives || 1, raider: !!def.raider, reward: def.reward || 0, note: SHIP_NOTES[r.type] || "" };
     });
   }
 
@@ -244,7 +255,57 @@
     flagship: "The enemy flagship: a huge, heavily armoured three-decker. Costs 5 lives if it slips past."
   };
 
+  // ---------- layout ----------
+
+  // How the battle screen divides a window of W by H pixels: the command bar
+  // across the top, the sidebar down the right, the 20:12 battlefield as
+  // large as fits in what is left, and the orders strip under it.
+  // u scales the interface's type and spacing (1 = a 300 px sidebar).
+  // Narrow or upright windows stack the sidebar under the battlefield.
+  var ASPECT = 20 / 12, FRAME = 3; // FRAME: the battlefield's border, each side
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function hudLayout(W, H) {
+    if (W < 900 || W < H) {
+      var sw = Math.max(280, W - 16 - FRAME * 2);
+      return { stacked: true, u: 1, bar: 0, side: W, gap: 8, strip: 34, fieldW: sw, fieldH: Math.round(sw / ASPECT) };
+    }
+    var side = clamp(Math.round(W * 0.208), 272, 440);
+    var u = clamp(Math.min(side / 300, H / 740), 0.84, 1.5);
+    var bar = Math.round(64 * u), gap = Math.round(9 * u), stripMin = Math.round(30 * u);
+    var roomH = H - bar - stripMin - gap * 2 - FRAME * 2;
+    var fieldW = Math.floor(Math.min(W - side - gap * 2 - FRAME * 2, roomH * ASPECT));
+    // A wide, low window leaves width over: give some of it to the sidebar.
+    side = Math.min(W - fieldW - gap * 2 - FRAME * 2, Math.round(side * 1.25));
+    var fieldH = Math.round(fieldW / ASPECT);
+    var strip = clamp(H - bar - fieldH - gap * 2 - FRAME * 2, stripMin, Math.round(124 * u));
+    return { stacked: false, u: u, bar: bar, side: side, gap: gap, strip: strip, fieldW: fieldW, fieldH: fieldH };
+  }
+
+  // Where a tooltip of size w by h goes beside a target rectangle: on the
+  // preferred side if it fits there, else on another side that fits, always
+  // inside the window and never over the target. r: { left, top, right, bottom }.
+  function placeBox(r, w, h, W, H, prefer) {
+    var gap = 10, edge = 8;
+    var sides = [prefer].concat(["left", "below", "above", "right"].filter(function (s) { return s !== prefer; }));
+    function at(side) {
+      var x, y;
+      if (side === "left" || side === "right") {
+        x = side === "left" ? r.left - gap - w : r.right + gap;
+        y = clamp((r.top + r.bottom) / 2 - h / 2, edge, Math.max(edge, H - h - edge));
+      } else {
+        y = side === "below" ? r.bottom + gap : r.top - gap - h;
+        x = clamp((r.left + r.right) / 2 - w / 2, edge, Math.max(edge, W - w - edge));
+      }
+      return { x: Math.round(x), y: Math.round(y), side: side, fits: x >= edge && y >= edge && x + w <= W - edge && y + h <= H - edge };
+    }
+    for (var i = 0; i < sides.length; i++) { var p = at(sides[i]); if (p.fits) return p; }
+    var q = at(prefer);
+    q.x = clamp(q.x, edge, Math.max(edge, W - w - edge)); q.y = clamp(q.y, edge, Math.max(edge, H - h - edge));
+    return q;
+  }
+
   var api = {
+    hudLayout: hudLayout, placeBox: placeBox, nextTower: nextTower,
     keyAction: keyAction, battleList: battleList, battleOrder: battleOrder, nextBattleId: nextBattleId,
     starsFor: starsFor, getStars: getStars, isUnlocked: isUnlocked, recordResult: recordResult,
     gameOptions: gameOptions, signalStatus: signalStatus, isTypeLocked: isTypeLocked,
