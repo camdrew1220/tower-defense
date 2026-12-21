@@ -15,17 +15,6 @@
     ["#f4ecd6", "#1f3a7a", "cross"], ["#e8c547", "#c8282d", "border"], ["#1f3a7a", "#f4ecd6", "quarter"]
   ];
 
-  function flagHTML(i) {
-    var f = FLAG_STYLES[i % FLAG_STYLES.length];
-    return '<span class="flag flag-' + f[2] + '" style="--a:' + f[0] + ';--b:' + f[1] + '"></span>';
-  }
-
-  function fillFlags(el, count) {
-    var html = "";
-    for (var i = 0; i < count; i++) html += flagHTML(i * 4 + (el.id ? el.id.length : 3));
-    el.innerHTML = html;
-  }
-
   // The title's hoist: cloth flags hanging from a sagging rope, drawn as SVG
   // so they stay crisp at any size. Each flag sways on its own.
   function buildTitleHoist(el) {
@@ -65,7 +54,7 @@
 
   function starsHTML(n, max) {
     var s = "";
-    for (var i = 0; i < (max || 3); i++) s += '<span class="star' + (i < n ? " on" : "") + '">★</span>';
+    for (var i = 0; i < (max || 3); i++) s += '<span class="star' + (i < n ? " on" : "") + '">' + (EE.hudart ? EE.hudart.art("star") : "★") + "</span>";
     return s;
   }
 
@@ -148,9 +137,16 @@
 
   // ---------- end of battle and pause ----------
 
+  function placeAndYear(id) {
+    var b = EE.controls.battleList().find(function (x) { return x.id === id; });
+    return b ? b.place.charAt(0).toUpperCase() + b.place.slice(1) + ", " + b.year : "";
+  }
+
   function renderEnd(app) {
     var r = app.lastResult, s = app.state;
     if (!r) return;
+    $("end-office").textContent = r.won ? "Dispatch from the Admiralty" : "Report to the Admiralty";
+    $("end-where").textContent = r.battleName + " \u00b7 " + placeAndYear(app.battleId);
     var won = r.won;
     $("end-title").textContent = won ? "Victory!" : "Defeat";
     $("end-card").classList.toggle("won", won);
@@ -163,9 +159,6 @@
     var canNext = !!(won && next && next.unlocked);
     $("btn-next-battle").hidden = !canNext;
     $("end-unlock").textContent = canNext && r.newUnlock ? "New orders: " + next.name + " is unlocked." : (won && !next ? "Every battle won. England's thanks!" : "");
-    var flags = $("end-flags");
-    flags.className = "flag-line" + (won ? " raised" : " lowered");
-    fillFlags(flags, won ? 9 : 4);
   }
 
   function renderOverlay(app) {
@@ -175,6 +168,7 @@
     $("overlay").hidden = !show;
     $("pause-menu").hidden = !(show && !ended);
     $("end-card").hidden = !(show && ended);
+    if (show && !ended) $("pause-where").textContent = ((EE.map.BATTLES[app.battleId] || {}).name || "") + (app.sandbox ? " \u00b7 Sandbox" : " \u00b7 " + placeAndYear(app.battleId));
     if (show && ended) renderEnd(app);
   }
 
@@ -219,9 +213,6 @@
   }
 
   function createScreens(app) {
-    document.querySelectorAll(".flag-line[data-flags]").forEach(function (el) {
-      fillFlags(el, Math.min(14, el.dataset.flags.length));
-    });
     document.querySelectorAll(".title-hoist[data-hoist]").forEach(buildTitleHoist);
 
     document.addEventListener("click", function (ev) {
@@ -273,7 +264,7 @@
 
   var api = {
     createScreens: createScreens, show: show, openSettings: openSettings, openSandboxPick: openSandboxPick,
-    renderOverlay: renderOverlay, refreshSettings: refreshSettings, starsHTML: starsHTML
+    renderOverlay: renderOverlay, placeAndYear: placeAndYear, refreshSettings: refreshSettings, starsHTML: starsHTML
   };
   (window.EE = window.EE || {}).screens = api;
 })();

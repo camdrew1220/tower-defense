@@ -367,7 +367,7 @@
     var ov = rd.ov;
     var on = state.signal && state.signal.active > 0;
     if (on && !ov.signalEl) {
-      ov.signalEl = el("ov-signal", "England expects that every man will do his duty");
+      ov.signalEl = el("ov-signal", "\u201cEngland expects that every man will do his duty.\u201d");
       ov.layer.appendChild(ov.signalEl);
     } else if (!on && ov.signalEl) { ov.signalEl.remove(); ov.signalEl = null; }
   }

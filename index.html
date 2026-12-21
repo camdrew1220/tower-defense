@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>England Expects</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/hud.css">
 </head>
 <body>
   <div id="app">
@@ -48,71 +49,110 @@
 
     <!-- The battle -->
     <section id="screen-game" class="screen" hidden>
-      <header id="hud" class="parchment">
-        <span class="battle-name" id="hud-battle">The Nile</span>
-        <div class="hud-stats">
-          <span class="stat" title="Prize money"><span class="label">Prize</span> <b id="hud-money">£0</b></span>
-          <span class="stat" title="Lives"><span class="label">Lives</span> <b id="hud-lives">0</b></span>
-          <span class="stat" id="hud-wave-stat" title="Wave"><span class="label">Wave</span> <b id="hud-wave">0</b></span>
+      <header id="hud">
+        <div class="hud-title">
+          <span class="hud-crest" data-icon="anchor"></span>
+          <span class="hud-names">
+            <span class="battle-name" id="hud-battle">The Nile</span>
+            <span class="battle-place" id="hud-place"></span>
+          </span>
+          <span class="sandbox-badge" id="hud-sandbox" hidden>Sandbox</span>
         </div>
+        <div class="hud-stats">
+          <span class="stat stat-money" id="hud-money-stat"><span class="stat-art" data-art="coins"></span>
+            <span class="stat-text"><span class="label">Prize money</span><b id="hud-money">£0</b></span></span>
+          <span class="stat stat-lives" id="hud-lives-stat"><span class="stat-art" data-art="ship"></span>
+            <span class="stat-text"><span class="label">Lives</span><b id="hud-lives">0</b></span></span>
+          <span class="stat stat-wave" id="hud-wave-stat"><span class="stat-art" data-art="flags"></span>
+            <span class="stat-text"><span class="label">Wave</span><b id="hud-wave">0</b></span>
+            <span class="wave-pips" id="hud-pips" aria-hidden="true"></span></span>
+        </div>
+        <button id="btn-signal" class="signal" type="button" aria-label="England Expects (S)">
+          <span class="signal-flags" aria-hidden="true"></span>
+          <span class="signal-text"><span class="signal-label">England Expects</span><span class="signal-charge"></span></span>
+          <span class="key">S</span>
+          <span class="signal-shine" aria-hidden="true"></span>
+        </button>
         <div class="hud-buttons">
-          <button id="btn-signal" class="brass signal" title="England Expects (S): all batteries fire 50% faster for 10 seconds">
-            <span class="signal-flags"></span><span class="signal-label">England Expects</span><span class="signal-charge"></span>
-          </button>
-          <button id="btn-mute" class="brass icon" title="Sound on or off (M)">&#9835;</button>
-          <button id="btn-camera" class="brass icon" title="Reset the view (R)">&#10227;</button>
-          <button id="btn-speed" class="brass" title="Game speed">1&times;</button>
-          <button id="btn-pause" class="brass" title="Pause (Space)">Pause</button>
-          <button id="btn-start-wave" class="brass" title="Start the next wave">Start wave</button>
+          <button id="btn-mute" class="cmd" type="button" aria-label="Sound on or off (M)"><span class="when-on" data-icon="lyre"></span><span class="when-off" data-icon="mute"></span></button>
+          <button id="btn-camera" class="cmd" type="button" aria-label="Reset the view (R)" data-icon="compass"></button>
+          <button id="btn-speed" class="cmd cmd-speed" type="button"><span data-icon="glass"></span><span class="speed-text">1&times;</span></button>
+          <button id="btn-pause" class="cmd" type="button" aria-label="Pause (Space)"><span class="when-running" data-icon="pause"></span><span class="when-paused" data-icon="play"></span></button>
+          <button id="btn-start-wave" class="crimson" type="button"><span class="start-main">Start wave</span><span class="start-sub"></span></button>
         </div>
       </header>
 
       <main id="board">
-        <div id="canvas-wrap">
-          <canvas id="game3d" class="battle-canvas" hidden></canvas>
-          <canvas id="game" class="battle-canvas" width="960" height="576"></canvas>
+        <div id="field">
+          <div id="canvas-wrap">
+            <canvas id="game3d" class="battle-canvas" hidden></canvas>
+            <canvas id="game" class="battle-canvas" width="960" height="576"></canvas>
 
-          <!-- How to play: shown as a battle opens, until the first wave or until closed -->
-          <div id="controls-tip" class="parchment" role="note" hidden>
-            <button type="button" class="controls-tip-close" aria-label="Close">&times;</button>
-            <p>Click a battery in the shop, then a tile beside the channel. Scroll to zoom, right-drag to turn the view. Space pauses, 1&ndash;7 pick a battery, S raises the signal, R resets the view.</p>
-            <label><input type="checkbox" class="controls-tip-never"> Don&rsquo;t show again</label>
-          </div>
-
-          <!-- Pause, settings, victory and defeat all show here, over the battle -->
-          <div id="overlay" hidden>
-            <div class="overlay-card parchment" id="pause-menu" hidden>
-              <div class="flag-line" data-flags="PAUSE"></div>
-              <h2>Paused</h2>
-              <div class="menu-buttons column">
-                <button class="brass big" data-action="resume">Resume</button>
-                <button class="brass" data-action="restart">Restart battle</button>
-                <button class="brass" data-action="to-settings">Settings</button>
-                <button class="brass" data-action="to-select">Quit to chart</button>
-              </div>
+            <!-- How to play: shown as a battle opens, until the first wave or until closed -->
+            <div id="controls-tip" class="paper" role="note" hidden>
+              <button type="button" class="controls-tip-close" aria-label="Close" data-icon="close"></button>
+              <h3>Admiralty Instructions</h3>
+              <p>Click a battery in the shop, then a tile beside the channel.</p>
+              <ul class="orders">
+                <li><span class="key">Scroll</span> Zoom</li>
+                <li><span class="key">Right-drag</span> Turn the view</li>
+                <li><span class="key">1</span>&ndash;<span class="key">7</span> Pick a battery</li>
+                <li><span class="key">Space</span> Pause</li>
+                <li><span class="key">S</span> Raise the signal</li>
+                <li><span class="key">R</span> Reset the view</li>
+              </ul>
+              <label><input type="checkbox" class="controls-tip-never"> Don&rsquo;t show again</label>
             </div>
-            <div class="overlay-card parchment" id="end-card" hidden>
-              <div class="flag-line" id="end-flags"></div>
-              <h2 id="end-title"></h2>
-              <div class="stars" id="end-stars"></div>
-              <p id="end-text"></p>
-              <p id="end-unlock" class="unlock-note"></p>
-              <div class="menu-buttons">
-                <button class="brass" data-action="restart">Fight again</button>
-                <button class="brass" data-action="next-battle" id="btn-next-battle">Next battle</button>
-                <button class="brass" data-action="to-select">Battle chart</button>
+
+            <!-- Pause, settings, victory and defeat all show here, over the battle -->
+            <div id="overlay" hidden>
+              <div class="battle-card" id="pause-menu" hidden>
+                <span class="card-crest" data-icon="anchor"></span>
+                <h2>Paused</h2>
+                <p class="card-sub" id="pause-where"></p>
+                <div class="card-rule" data-art="rule"></div>
+                <div class="card-buttons column">
+                  <button class="crimson" data-action="resume">Resume</button>
+                  <button class="plate" data-action="restart">Restart battle</button>
+                  <button class="plate" data-action="to-settings">Settings</button>
+                  <button class="plate" data-action="to-select">Quit to chart</button>
+                </div>
+              </div>
+              <div class="battle-card" id="end-card" hidden>
+                <span class="end-medal" data-art="medal"></span>
+                <p class="card-office" id="end-office"></p>
+                <h2 id="end-title"></h2>
+                <p class="card-sub" id="end-where"></p>
+                <div class="card-rule" data-art="rule"></div>
+                <div class="stars" id="end-stars"></div>
+                <p id="end-text"></p>
+                <p id="end-unlock" class="unlock-note"></p>
+                <div class="card-buttons">
+                  <button class="plate" data-action="restart">Fight again</button>
+                  <button class="crimson" data-action="next-battle" id="btn-next-battle">Next battle</button>
+                  <button class="plate" data-action="to-select">Battle chart</button>
+                </div>
+                <span class="end-seal" data-art="seal"></span>
               </div>
             </div>
           </div>
         </div>
 
-        <aside id="side" class="parchment">
-          <h2>Batteries</h2>
+        <!-- Orders: the hint for the moment, and the keys when there is room -->
+        <div id="orders-strip">
+          <p id="hint" role="status"></p>
+          <div class="key-legend" aria-hidden="true">
+            <span><i class="key">Space</i>Pause</span><span class="not-sandbox"><i class="key">Enter</i>Next wave</span><span><i class="key">F</i>Speed</span>
+            <span><i class="key">S</i>Signal</span><span><i class="key">R</i>View</span><span><i class="key">M</i>Sound</span><span><i class="key">Esc</i>Cancel</span>
+          </div>
+        </div>
+
+        <aside id="side" class="paper">
+          <div class="side-head"><h2>Batteries</h2><div class="side-rule" data-art="rule"></div></div>
           <div id="shop"></div>
           <div id="sandbox-panel" hidden></div>
           <div id="battery-panel" hidden></div>
           <div id="next-wave"></div>
-          <p id="hint"></p>
         </aside>
       </main>
     </section>
@@ -182,6 +222,8 @@
   <script src="js/chartgeo-data.js"></script>
   <script src="js/chartgeo.js"></script>
   <script src="js/chartdesk.js"></script>
+  <script src="js/hudart.js"></script>
+  <script src="js/tooltips.js"></script>
   <script src="js/screens.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>

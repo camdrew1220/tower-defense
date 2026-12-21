@@ -97,3 +97,39 @@ test("a booster battery shows its boost and has no aim or Raiders row", () => {
     assert.deepStrictEqual(info.upgradeChanges, ["Range 2 \u2192 2.5", "Boost +15% range and reload \u2192 +22% range and reload"]);
   } finally { delete T.TOWER_TYPES.booster; }
 });
+
+test("the battle layout fits the window and keeps the battlefield 20:12", () => {
+  for (const [w, h] of [[1024, 768], [1280, 680], [1440, 790], [1440, 900], [1512, 860], [1728, 1000], [1920, 1080], [1920, 700], [2560, 1300]]) {
+    const L = C.hudLayout(w, h), at = w + "x" + h;
+    assert.ok(!L.stacked, at);
+    assert.ok(Math.abs(L.fieldW / L.fieldH - 20 / 12) < 0.01, at + " shape");
+    assert.ok(L.fieldW + L.side <= w, at + " width");
+    assert.ok(L.bar + L.fieldH + L.strip <= h, at + " height");
+    assert.ok(L.fieldW > L.side * 2, at + " the battlefield dominates");
+  }
+  assert.ok(C.hudLayout(800, 1100).stacked);
+});
+
+test("tooltips stay in the window and off their target", () => {
+  const targets = [[1150, 80, 1430, 140], [1150, 720, 1430, 780], [10, 10, 60, 50], [1300, 10, 1430, 60], [600, 700, 700, 780]];
+  for (const [left, top, right, bottom] of targets) for (const side of ["left", "below", "above", "right"]) {
+    const p = C.placeBox({ left, top, right, bottom }, 280, 180, 1440, 790, side);
+    assert.ok(p.x >= 0 && p.y >= 0 && p.x + 280 <= 1440 && p.y + 180 <= 790);
+    assert.ok(p.x + 280 <= left || p.x >= right || p.y + 180 <= top || p.y >= bottom, "clear of the target");
+  }
+});
+
+test("the upgrade preview shows the next level's numbers and leaves the battery alone", () => {
+  const s = G.createGame("nile");
+  s.money = 1000;
+  let t = null;
+  for (let r = 0; r < s.map.rows && !t; r++) for (let c = 0; c < s.map.cols && !t; c++) t = G.buildTower(s, "longgun", c, r);
+  const before = JSON.stringify(t);
+  const info = C.towerInfo(s, t);
+  assert.strictEqual(JSON.stringify(t), before);
+  const next = Object.fromEntries(info.nextStats);
+  G.upgradeTower(s, t.id);
+  assert.deepStrictEqual(Object.fromEntries(C.towerInfo(s, t).stats), next);
+  G.upgradeTower(s, t.id);
+  assert.deepStrictEqual(C.towerInfo(s, t).nextStats, []);
+});
