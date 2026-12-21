@@ -498,7 +498,7 @@
     var high = quality === "high";
     var gl = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: "high-performance" });
     gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 1.0;
+    gl.toneMappingExposure = high ? 1.0 : 0.72; // Low draws straight to the screen
     gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.5 : 1));
     var scene = new THREE.Scene();
     var camera = new THREE.PerspectiveCamera(CAMERA.fov, 16 / 9, 0.1, 900);
@@ -736,7 +736,7 @@
       for (var k = 0; k < 2; k++) {
         emit(t.smoke, {
           x: p.x, y: p.y, z: p.z, vx: out.x * rand(2.5, 6) + rand(-0.4, 0.4), vy: rand(0.1, 0.6), vz: out.z * rand(2.5, 6) + rand(-0.4, 0.4),
-          drag: 0.9, age: -delay - k * 0.05, life: rand(18, 26), s0: 0.6, s1: rand(7, 12), tone: 0, a: 0.6, spin: rand(0, 6), spinV: rand(-0.06, 0.06), rise: 0.14
+          drag: 0.9, age: -delay - k * 0.05, life: rand(18, 26), s0: 1.1, s1: rand(7, 12), tone: 0, a: 0.6, spin: rand(0, 6), spinV: rand(-0.06, 0.06), rise: 0.14
         });
       }
     });
@@ -999,6 +999,7 @@
     t3.quality = high ? "high" : "low";
     t3.high = high;
     t3.gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.5 : 1));
+    t3.gl.toneMappingExposure = high ? 1.0 : 0.72;
     t3.sea.geometry.dispose();
     t3.sea.geometry = warpedSea(high ? 320 : 160);
     t3.sea.material.defines = seaDefines(high);
@@ -1032,7 +1033,5 @@
     start: start, stop: stop, setQuality: setQuality, renderAt: renderAt, fireBroadside: fireBroadside, seaHeight: seaHeight, WAVES: WAVES,
     isRunning: function () { return !!(t3 && t3.raf); }
   };
-  api._t = function () { return t3; }; // DEBUG-REMOVE
-  api._cam = CAMERA; // DEBUG-REMOVE
   (window.EE = window.EE || {}).title3d = api;
 })();
