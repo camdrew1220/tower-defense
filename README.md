@@ -19,10 +19,10 @@ Each battle's best result is saved in your browser as stars: ★★★ no lives 
 ## How to play
 - You start with **£200** prize money and **20 lives**.
 - Pick a battery in the shop (or press `1`–`7`), then click a dotted tile beside the channel to build it. The pick stays until you press `Esc` or right-click, so you can build several.
-- Press **Start wave** (or `Enter`). The panel shows which ships the next wave brings; hover a ship for what it does.
+- Press **Start wave** (or `Enter`). **Approaching fleet** in the sidebar shows which ships the next wave brings (red counts mark the dangerous ones); hover a ship for what it does.
 - Every ship sunk pays prize money and clearing a wave pays a bonus. Starting the next wave while ships are still sailing pays a bonus too.
 - A ship that slips past costs lives: one for most, 2 for a ship of the line, 5 for the flagship.
-- Click a built battery to see its range, **upgrade** it (levels 1 to 3), **sell** it (70% back), or set its target: **first** (closest to escaping), **last**, **strongest** or **closest**.
+- Click a built battery to see its range and numbers (what the next upgrade improves is in green), **upgrade** it (levels 1 to 3), **sell** it (70% back), or set its target: **first** (closest to escaping), **last**, **strongest** or **closest**.
 - The battery panel also keeps its **Ship's Log**: ships it has sunk, damage dealt, shots fired and damage per shot.
 - **England Expects** (`S`): raise the signal and every battery fires 50% faster for 10 seconds. It recharges over 60 seconds, so save it for the big waves.
 

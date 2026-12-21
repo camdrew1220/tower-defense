@@ -275,7 +275,7 @@
     var roomH = H - bar - stripMin - gap * 2 - FRAME * 2;
     var fieldW = Math.floor(Math.min(W - side - gap * 2 - FRAME * 2, roomH * ASPECT));
     // A wide, low window leaves width over: give some of it to the sidebar.
-    side = Math.min(W - fieldW - gap * 2 - FRAME * 2, Math.round(side * 1.25));
+    side = Math.min(W - fieldW - gap * 2 - FRAME * 2, Math.max(side, Math.min(Math.round(side * 1.25), Math.round(fieldW * 0.45))));
     var fieldH = Math.round(fieldW / ASPECT);
     var strip = clamp(H - bar - fieldH - gap * 2 - FRAME * 2, stripMin, Math.round(124 * u));
     return { stacked: false, u: u, bar: bar, side: side, gap: gap, strip: strip, fieldW: fieldW, fieldH: fieldH };

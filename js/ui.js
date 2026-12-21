@@ -172,6 +172,13 @@
     var step = null;
     if (ui.tut && app.screen === "game" && !app.paused && !app.settingsOpen && EE.tutorial) step = EE.tutorial.current(ui.tut, app.state, ui.view);
     var target = step ? findTarget(step.target) : null;
+    // What the tip points at glows (not the battlefield itself).
+    var glow = target && target.id !== "canvas-wrap" ? target : null;
+    if (tipUI.glow !== glow) {
+      if (tipUI.glow) tipUI.glow.classList.remove("tip-target");
+      if (glow) glow.classList.add("tip-target");
+      tipUI.glow = glow;
+    }
     if (!step || !target) { tipUI.el.hidden = true; tipUI.id = ""; return; }
     if (tipUI.id !== step.id) {
       tipUI.id = step.id;
@@ -192,6 +199,13 @@
     if (place === "center") { x = r.left + r.width / 2 - w / 2; y = r.top + 18; }
     if (side === "below") { x = r.left + r.width / 2 - w / 2; y = r.bottom + gap; }
     x = Math.max(8, Math.min(window.innerWidth - w - 8, x));
+    // Under the command bar, keep off the sidebar so the shop stays clickable.
+    var sheet = $("side").getBoundingClientRect(), reach = true;
+    if (side === "below" && sheet.left > window.innerWidth / 2 && x + w > sheet.left - 8) {
+      x = sheet.left - w - 8;
+      reach = r.left + r.width / 2 < x + w - 12;
+    }
+    tipUI.arrow.hidden = !reach;
     // Keep the whole tip on screen (the Upgrade button can sit near the bottom).
     y = Math.max(8, Math.min(window.innerHeight - h - 8, y));
     el.style.left = Math.round(x) + "px";
@@ -381,6 +395,17 @@
     Spreads: "splash", Boost: "boost", "Damage dealt": "shots", "Ships sunk": "sunk", "Damage a second": "rate"
   };
 
+  // "0.9 tiles" and "1.05 tiles" read better as "0.9" to "1.05 tiles", and
+  // "every 5s", "every 3.6s" as "every 5s" to "3.6s": drops the words that both
+  // share at the end from the first, and at the start from the second.
+  function trimPair(now, next) {
+    var a = now.split(" "), b = next.split(" ");
+    while (a.length > 1 && b.length > 1 && a[a.length - 1] === b[b.length - 1]) { a.pop(); b.pop(); }
+    var ended = a.length, head = 0;
+    while (head < a.length - 1 && head < b.length - 1 && a[head] === b[head]) head++;
+    return [now.split(" ").slice(0, ended).join(" "), next.split(" ").slice(head).join(" ")];
+  }
+
   // The rows to show: [{ key, label, value, next, note }]. next is the value
   // after an upgrade when that changes it (a row the upgrade adds has no value).
   function panelRows(state, t, info) {
@@ -396,7 +421,8 @@
     }
     var rows = now.map(function (r) {
       var n = next.find(function (x) { return x.key === r.key; });
-      return { key: r.key, label: r.label, value: r.value, note: r.note, next: n && n.value !== r.value ? n.value : "" };
+      var pair = n && n.value !== r.value ? trimPair(r.value, n.value) : [r.value, ""];
+      return { key: r.key, label: r.label, value: pair[0], note: r.note, next: pair[1] };
     });
     next.forEach(function (n) {
       if (!now.some(function (r) { return r.key === n.key; })) rows.push({ key: n.key, label: n.label, value: "", next: n.value });
@@ -442,7 +468,7 @@
       pip.innerHTML = A.art("star");
       lv.appendChild(pip);
     }
-    lv.appendChild(el("span", "level-text", "Level " + info.level + (info.upgradable ? "" : ", the highest")));
+    lv.appendChild(el("span", "level-text", "Level " + info.level));
     title.appendChild(lv);
     head.appendChild(title);
     var close = el("button", "panel-close");
@@ -714,7 +740,7 @@
     // The bar drains while the signal flies, then fills as it recharges.
     b.style.setProperty("--charge", (st.active ? st.remaining / EE.game.SIGNAL_DURATION : st.charge).toFixed(3));
     b.style.setProperty("--hoist", (st.active || st.ready ? 1 : st.charge).toFixed(3));
-    setText(ui.els.signalText, st.active ? "Flying: " + Math.ceil(st.remaining) + "s" : st.ready ? "Ready to hoist" : "Recharging " + Math.round(st.charge * 100) + "%");
+    setText(ui.els.signalText, st.active ? "Flying: " + Math.ceil(st.remaining) + "s" : st.ready ? "Ready to hoist" : ended ? "Battle over" : "Recharging " + Math.round(st.charge * 100) + "%");
     var was = ui.signalWas;
     ui.signalWas = st.active ? "active" : st.ready ? "ready" : "charging";
     if (was && was !== ui.signalWas) {

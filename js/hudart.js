@@ -19,8 +19,8 @@
 
   var ICONS = {
     // controls
-    lyre: '<path d="M7 3c-3 3-3.4 7-1.4 10.200C7 15.400 9 16.500 9.500 18h5c.5-1.500 2.500-2.600 3.900-4.800C20.400 10 20 6 17 3"/><path d="M6.300 6.500h11.400M8 21h8M12 18v3M10 6.500V17M12 6.500V17.500M14 6.500V17"/>',
-    mute: '<path d="M7 3c-3 3-3.4 7-1.4 10.200C7 15.400 9 16.500 9.500 18h5c.5-1.500 2.500-2.600 3.900-4.800C20.400 10 20 6 17 3"/><path d="M8 21h8M12 18v3"/><path d="M3.500 20.500l17-17" class="strike"/>',
+    lyre: '<path d="M4.500 2.500C8 3 8.300 6 6.300 9c-2.800 4.300-1 9 5.700 9.500 6.700-.5 8.500-5.200 5.700-9.500-2-3-1.700-6 1.800-6.500"/><path d="M6.500 6.500h11M10 6.500v9M12 6.500v9M14 6.500v9M9 15.500h6M12 18.500v3M8.500 21.500h7"/>',
+    mute: '<path d="M4.500 2.500C8 3 8.300 6 6.300 9c-2.800 4.300-1 9 5.700 9.500 6.700-.5 8.500-5.200 5.700-9.500-2-3-1.700-6 1.800-6.500"/><path d="M6.500 6.500h11M12 18.500v3M8.500 21.500h7M2.500 20.500l19-17"/>',
     compass: '<circle cx="12" cy="12" r="8.700"/><path class="fill" d="M12 4.500l2 5.500 5.500 2-5.500 2-2 5.500-2-5.500-5.500-2 5.500-2z"/><path d="M12 1.500v2M12 20.500v2M1.500 12h2M20.500 12h2"/>',
     glass: '<path d="M6.500 3h11M6.500 21h11M8 3c0 5 3 6.500 3.200 9C11 14.500 8 16 8 21M16 3c0 5-3 6.500-3.200 9 .2 2.500 3.200 4 3.200 9"/><path class="fill" d="M9.700 7h4.600L12 10.200zM9 20.500c.4-2 1.700-3 3-3.800 1.300.8 2.600 1.800 3 3.800z"/>',
     pause: '<path class="fill" d="M7 4.500h3.200v15H7zM13.800 4.500H17v15h-3.200z"/>',
@@ -105,7 +105,7 @@
   // Cuts the model out of its render and stands it, as large as fits, on a
   // soft contact shadow in the finished picture.
   function mount(src, fit) {
-    var n = src.width, d = src.getContext("2d").getImageData(0, 0, n, src.height).data;
+    var n = src.width, d = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, n, src.height).data;
     var x0 = n, x1 = 0, y0 = src.height, y1 = 0;
     for (var y = 0; y < src.height; y += 2) for (var x = 0; x < n; x += 2) {
       if (d[(y * n + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -152,7 +152,7 @@
       var sc = key.shadow.camera; sc.left = sc.bottom = -1.6; sc.right = sc.top = 1.6; sc.near = 0.5; sc.far = 14;
       scene.add(key); scene.add(key.target);
       var rim = new THREE.DirectionalLight(0xa9c4e8, 1.1); rim.position.set(4, 3, -4); scene.add(rim);
-      var cam = new THREE.PerspectiveCamera(16, 1, 0.1, 60), shot = mk(N, N), g = shot.getContext("2d");
+      var cam = new THREE.PerspectiveCamera(16, 1, 0.1, 60), shot = mk(N, N), g = shot.getContext("2d", { willReadFrequently: true });
 
       var take = function (id, obj, tilt, turn, fit) {
         var stand = new THREE.Group(); stand.add(obj); stand.rotation.y = turn; scene.add(stand);

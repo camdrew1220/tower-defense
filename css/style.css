@@ -447,4 +447,5 @@ button.brass.small { font-size: 13px; padding: 4px 10px; }
 }
 #sandbox-pick h2 { margin: 0 0 6px; }
 #sandbox-pick p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+#sandbox-pick .panel-label { font: 12px var(--d-serif); text-transform: uppercase; letter-spacing: 1px; color: var(--ink-soft); margin: 8px 0 4px; }
 #sandbox-maps { margin-bottom: 10px; }
