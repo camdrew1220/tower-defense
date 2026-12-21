@@ -33,8 +33,39 @@
     buildSandboxPanel(ui);
     bindInput(ui);
     createTip(ui);
+    createControlsTip(ui);
     restartTutorial(ui);
     return ui;
+  }
+
+  // ---------- how-to-play note ----------
+
+  // The controls, shown as a battle opens (they used to sit on the title
+  // screen). Hidden once the first wave sails, when closed, or for good
+  // with "Don't show again" (saved under ee.controlsTip).
+  var CTIP_KEY = "ee.controlsTip";
+  function createControlsTip(ui) {
+    var el = $("controls-tip");
+    if (!el) return;
+    var never = false;
+    try { never = window.localStorage.getItem(CTIP_KEY) === "off"; } catch (e) { /* no storage */ }
+    ui.ctip = { el: el, never: never, closed: false, since: 0 };
+    el.querySelector(".controls-tip-close").addEventListener("click", function () { ui.ctip.closed = true; el.hidden = true; });
+    var box = el.querySelector(".controls-tip-never");
+    box.checked = never;
+    box.addEventListener("change", function () {
+      ui.ctip.never = box.checked;
+      try { window.localStorage.setItem(CTIP_KEY, box.checked ? "off" : "on"); } catch (e) { /* no storage */ }
+      if (box.checked) { ui.ctip.closed = true; el.hidden = true; }
+    });
+  }
+
+  function updateControlsTip(ui) {
+    var c = ui.ctip, app = ui.app, s = app.state;
+    if (!c) return;
+    var show = !c.never && !c.closed && app.screen === "game" && !app.paused && !app.settingsOpen && s &&
+      (s.sandbox ? performance.now() - c.since < 25000 : s.waveIndex < 0 && s.phase === "build");
+    if (c.el.hidden === show) c.el.hidden = !show;
   }
 
   // ---------- Nile tutorial tips ----------
@@ -559,6 +590,7 @@
   function update(ui) {
     var s = ui.app.state, app = ui.app;
     if (!s) return;
+    updateControlsTip(ui);
     var early = !!(EE.game.canCallEarly && EE.game.canCallEarly(s));
     var key = [s.battleId, s.sandbox, s.money, s.lives, s.waveIndex, s.phase, early, app.paused, app.speed, ui.view.buildType].join("|");
     if (key !== ui.lastHud) {
@@ -609,6 +641,7 @@
     buildShop(ui);
     markSandbox(ui);
     restartTutorial(ui);
+    if (ui.ctip) { ui.ctip.closed = false; ui.ctip.since = performance.now(); }
   }
 
   var api = { createUI: createUI, update: update, reset: reset, pickBuild: pickBuild, cancel: cancel, restartTutorial: restartTutorial };
