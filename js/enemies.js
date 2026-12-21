@@ -15,7 +15,7 @@
     cutter:   { id: "cutter",   name: "Cutter",           hp: 28,   speed: 2.1,  reward: 6,   size: 0.75, lives: 1 },
     liner:    { id: "liner",    name: "Ship of the line", hp: 260,  speed: 0.7,  reward: 24,  size: 1.3, lives: 2, armor: 4 },
     longboat: { id: "longboat", name: "Longboat",         hp: 12,   speed: 1.5,  reward: 2,   size: 0.42, lives: 1, lane: 0.28 },
-    raider:   { id: "raider",   name: "Raider",           hp: 65,   speed: 1.35, reward: 12,  size: 0.85, lives: 1, raider: true },
+    raider:   { id: "raider",   name: "Raider",           hp: 58,   speed: 1.35, reward: 12,  size: 0.85, lives: 1, raider: true },
     flagship: { id: "flagship", name: "Flagship",         hp: 1200, speed: 0.45, reward: 150, size: 1.9, lives: 5, boss: true, armor: 6 }
   };
 

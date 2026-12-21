@@ -70,6 +70,13 @@ test("on The Nile the raider's shortcut saves a good stretch of channel", () => 
   assert.ok(map.raiderPath.length < map.path.length * 0.85, `${map.raiderPath.length} vs ${map.path.length}`);
 });
 
+test("raider shortcuts are long enough for a fair shot: at least 40% of the channel", () => {
+  for (const id of Object.keys(M.BATTLES)) {
+    const map = M.createMap(id);
+    assert.ok(map.raiderPath.length >= map.path.length * 0.4, `${id}: ${map.raiderPath.length} vs ${map.path.length}`);
+  }
+});
+
 test("every battle's raider route runs over water only, from channel entry to exit", () => {
   for (const id of Object.keys(M.BATTLES)) checkRaiderRoute(M.createMap(id));
 });

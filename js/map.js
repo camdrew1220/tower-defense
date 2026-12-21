@@ -91,7 +91,11 @@
         "..ssssCCCCCCCCCsg...",
         "..sggs.ssssss.Csg..."
       ],
-      waypoints: [[3, -1], [3, 3], [8, 3], [8, 1], [13, 1], [13, 4], [17, 4], [17, 8], [11, 8], [11, 5], [6, 5], [6, 10], [14, 10], [14, 12]]
+      waypoints: [[3, -1], [3, 3], [8, 3], [8, 1], [13, 1], [13, 4], [17, 4], [17, 8], [11, 8], [11, 5], [6, 5], [6, 10], [14, 10], [14, 12]],
+      // Raiders swing round the east side instead of cutting straight down the
+      // middle: the open-sea shortcut was a third of the channel and let them
+      // slip past even a strong line of Long-guns.
+      raiderWaypoints: [[3, -1], [3, 4], [12, 4], [11, 5], [11, 8], [13, 8], [14, 12]]
     }
   };
 

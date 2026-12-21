@@ -68,8 +68,9 @@ test("a boosted battery keeps its boost through an upgrade", () => {
   const m = G.buildTower(s, "marines", 4, 4);
   G.buildTower(s, "semaphore", 4, 6);
   G.upgradeTower(s, m.id);
-  assert.ok(Math.abs(m.range - 2.8 * 1.15) < 1e-9);
-  assert.strictEqual(m.baseRange, 2.8);
+  const r2 = require("../js/towers.js").TOWER_TYPES.marines.levels[1].range;
+  assert.ok(Math.abs(m.range - r2 * 1.15) < 1e-9);
+  assert.strictEqual(m.baseRange, r2);
 });
 
 test("a semaphore fires nothing and has no aim", () => {
