@@ -190,7 +190,15 @@
           t.angle = t.heading = facing;
           var obj = EE.towers3d.create(t);
           EE.towers3d.update(obj, t, 1, 0);
+          if (type === "fireship") { // the dock stands on a slice of beach and sea, which hides its piles
+            [[-0.05, 0.86, 0xd8c08c, -0.03], [0.62, 0.48, 0x4f9db4, -0.15]].forEach(function (b) {
+              var m = new THREE.Mesh(new THREE.BoxGeometry(b[1], 0.3 + b[3], 0.96), new THREE.MeshStandardMaterial({ color: b[2], roughness: 0.9 }));
+              m.position.set(b[0], (b[3] - 0.3) / 2, 0); m.receiveShadow = true; obj.userData.dock.add(m);
+            });
+            gl.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.3)];
+          }
           take("tower:" + type + ":" + lv, obj, ship ? 0.2 : 0.52, ship ? 0.75 : -0.1);
+          gl.clippingPlanes = [];
         }
       });
       Object.keys(EE.enemies.ENEMY_TYPES).forEach(function (type) {

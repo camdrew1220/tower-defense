@@ -24,6 +24,8 @@ test("scripts load in dependency order", () => {
   for (const f of ["camera3d.js", "world3d.js", "scenery3d.js", "ships3d.js", "towers3d.js", "effects3d.js", "overlay3d.js", "route3d.js"]) {
     assert.ok(at(f) > at("vendor/three.min.js") && at(f) < at("render3d.js"), f);
   }
+  assert.ok(at("vendor/three.min.js") < at("modelkit3d.js") && at("modelkit3d.js") < at("hulls3d.js") && at("hulls3d.js") < at("wakes3d.js"));
+  assert.ok(at("wakes3d.js") < at("ships3d.js") && at("hulls3d.js") < at("towers3d.js"));
   assert.ok(at("render2d.js") < at("render.js") && at("render3d.js") < at("render.js"));
   assert.ok(at("render.js") < at("ui.js") && at("ui.js") < at("main.js"));
   assert.ok(at("render.js") < at("hudart.js") && at("hudart.js") < at("tooltips.js") && at("tooltips.js") < at("ui.js"));

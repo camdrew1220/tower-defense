@@ -1,976 +1,597 @@
-// towers3d.js: 3D models for the batteries, HMS Victory and the fireships.
-// Everything is built from Three.js geometry in code. Each battery stands on
-// a base that grows grander with its level:
-//   level 1 a timber field work behind gabions and sandbags,
-//   level 2 a stone emplacement with a crenellated parapet,
-//   level 3 a tall stone fort with turrets, brass and the Union flag.
-// The base faces the channel (tower.heading); the gun on top turns to aim
-// (tower.angle) and its barrel kicks back when it fires.
+// towers3d.js: the batteries, HMS Victory and the fireships as 3D models.
+//
+// Each battery's works grow with its level: a timber field work, then a stout
+// revetment on stone footings, then a finished stone fort with brass, flags and
+// more hands. The works face the channel (tower.heading); the gun or the squad
+// on top swings to aim (tower.angle). Every battery has its own ground plan, so
+// it can be told from above: Marines a straight breastwork, carronades a round
+// pit, chain shot a ship's deck, long guns a pointed bastion.
 //
 // Contract with render3d.js:
 //   create(tower) -> THREE.Object3D built at the origin; render3d places it
 //     at (tower.x, ground height, tower.y). Rebuilt when tower.level changes.
-//   update(obj, tower, dt, time): aim, recoil, shutters, slipway boats.
+//   update(obj, tower, dt, time): aim, recoil, reloading, shutters, boats.
+//   fire(obj, event) -> where the shot leaves the gun, in the world. Called by
+//     effects3d on each "fire" event; starts the recoil.
+//   frame(rd, state, dt, time): once a frame: the England Expects signal.
 //   ghost(type, heading) -> a see-through copy for the build preview.
 //     userData.facesChannel: turn it to game.channelFacing at the hovered tile.
-//   userData.muzzle: an Object3D at the gun's mouth, for muzzle flashes.
-//   syncFireships(rd, state, dt, time): models for state.fireships (render3d
-//     calls it each frame); a fireship that is gone sinks for a moment.
-// Static parts of a model are merged into one mesh per material, so a
-// detailed battery costs only a handful of draw calls.
-// Angles: a 2D game angle a faces (cos a, 0, sin a): rotation.y = -a.
+//   syncFireships(rd, state, dt, time): models for state.fireships.
+// Geometry is built once per type and level and shared; see modelkit3d.
+// Angles: a game angle a faces (cos a, 0, sin a): rotation.y = -a.
 // Browser only.
 (function () {
   "use strict";
-  var EE = window.EE;
+  var EE = window.EE, K = EE.modelkit3d, Kit = K.Kit, KIND = K.KIND, FLAG = K.FLAG, G = K.G;
 
-  var COL = {
-    stone: 0x9d968a, stoneDark: 0x7b7469, stoneLight: 0xbdb5a5, mortar: 0x6e685e,
-    timber: 0x7a5232, timberDark: 0x4e3320, plank: 0x8f6a45, earth: 0x7c6446, wicker: 0x8c7448,
-    sandbag: 0xbfa77c, iron: 0x26272a, brass: 0xc9a040, red: 0xb3201f, white: 0xece7da,
-    black: 0x161412, navy: 0x1f2c52, skin: 0xe0b08c, tar: 0x2a2118, canvas: 0xe9dfc4,
-    roof: 0x5c3a2a, slate: 0x4a4f57, ochre: 0xd6a23a, hullBlack: 0x1b1714, copper: 0x8a4a2a,
-    charred: 0x2b211b, rope: 0x3a2c1c
+  var STONE = 0xb9ae98, STONE_DARK = 0x8d8474, STONE_LIGHT = 0xd8cdb4, TIMBER = 0x8a5f38, TIMBER_DARK = 0x55391f, BOARD = 0xc09259, EARTH = 0x9c8055, WICKER = 0xa98a52,
+    BAG = 0xd2bb8c, IRON = 0x1d1e22, BRASS = 0xe0ae42, ROPE = 0xb79a66, RED = 0xb3201f, NAVY = 0x24407a, WHITE = 0xf1ebda, SLATE = 0x59616c, TAR = 0x2c231b, GLASS = 0xffe2a0;
+
+  // ---------------- materials: one set for all batteries that the signal
+  // quickens, one for the semaphore (which it does not), one for Victory ----------------
+  var sets = {};
+  function setFor(name) {
+    return sets[name] || (sets[name] = K.materials({ sail: 0xf6ead0, flags: "britain", ally: name === "support" ? 0 : 1, plank: name === "victory" ? 62 : 24 }));
+  }
+
+  // ---------------- ground plans and walls ----------------
+
+  function round(r, n) { var p = []; for (var i = 0; i < n; i++) { var a = (i + 0.5) / n * Math.PI * 2; p.push([Math.cos(a) * r, Math.sin(a) * r]); } return p; }
+  var PLAN = { // corners (x towards the channel, z along it)
+    marines: function (g) { return [[0.3 + g, -0.4 - g], [0.3 + g, 0.4 + g], [-0.32 - g, 0.4 + g], [-0.32 - g, -0.4 - g]]; },
+    carronade: function (g) { return round(0.4 + g, 12); },
+    chainshot: function (g) { var a = 0.36 + g, b = 0.4 + g, c = 0.16; return [[a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c], [-a + c, -b], [a - c, -b]]; },
+    longgun: function (g) { return [[0.46 + g, 0], [0.18 + g * 0.6, 0.38 + g], [-0.36 - g, 0.33 + g], [-0.36 - g, -0.33 - g], [0.18 + g * 0.6, -0.38 - g]]; },
+    semaphore: function (g) { return round(0.34 + g, 8); }
   };
 
-  // Each battery's own touches, so they read apart at a glance.
-  var LOOK = {
-    marines:   { trim: COL.red },
-    carronade: { trim: COL.black, len: 0.2, bore: 0.07 },
-    chainshot: { trim: 0x8a6d3b, len: 0.3, bore: 0.045 },
-    longgun:   { trim: COL.navy, len: 0.5, bore: 0.05 },
-    fireship:  { trim: 0xd2601a },
-    semaphore: { trim: COL.white },
-    victory:   { trim: COL.ochre }
-  };
-
-  // ---------- shared materials and geometries ----------
-
-  var mats = {};
-  function mat(color, opts) {
-    var key = color + JSON.stringify(opts || {});
-    if (!mats[key]) {
-      var o = Object.assign({ color: color, roughness: 0.85, flatShading: true }, opts || {});
-      var m = o.basic ? new THREE.MeshBasicMaterial(Object.assign({ color: color }, o.basicOpts || {})) : new THREE.MeshStandardMaterial(omit(o, ["basic", "basicOpts"]));
-      m.userData.shared = true;
-      mats[key] = m;
-    }
-    return mats[key];
-  }
-  function omit(o, keys) { var r = {}; Object.keys(o).forEach(function (k) { if (keys.indexOf(k) < 0) r[k] = o[k]; }); return r; }
-  function metal(color) { return mat(color, { metalness: 0.6, roughness: 0.45 }); }
-  function flame(color) {
-    return mat(color, { basic: true, basicOpts: { transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false } });
-  }
-
-  var geos = {};
-  function geo(key, make) {
-    if (!geos[key]) { geos[key] = make(); geos[key].userData.shared = true; }
-    return geos[key];
-  }
-  var BOX = function () { return geo("box", function () { return new THREE.BoxGeometry(1, 1, 1); }); };
-  function cylGeo(top, seg) { // radius 1 at the bottom, `top` at the top, height 1
-    return geo("cyl" + top + "_" + seg, function () { return new THREE.CylinderGeometry(top, 1, 1, seg); });
-  }
-  function sphereGeo(seg) { return geo("sph" + seg, function () { return new THREE.SphereGeometry(1, seg, Math.max(3, seg >> 1)); }); }
-  function coneGeo(seg) { return geo("cone" + seg, function () { return new THREE.ConeGeometry(1, 1, seg); }); }
-  // A triangular prism (a pitched roof), ridge along x, 1 x 1 x 1.
-  function roofGeo() {
-    return geo("roof", function () {
-      var g = new THREE.CylinderGeometry(0.5, 0.5, 1, 3, 1);
-      g.rotateZ(Math.PI / 2); g.rotateX(Math.PI / 2);
-      g.scale(1, 1, 1.15);
-      g.translate(0, 0.25, 0);
-      return g;
-    });
-  }
-
-  // ---------- merging static parts ----------
-
-  // Collects transformed copies of geometries and merges them per material.
-  function Builder() { this.parts = []; }
-  var tmpObj = new THREE.Object3D();
-  // add(geometry, material, [x, y, z], [sx, sy, sz], [rx, ry, rz])
-  Builder.prototype.add = function (g, m, pos, scale, rot) {
-    tmpObj.position.set(pos ? pos[0] : 0, pos ? pos[1] : 0, pos ? pos[2] : 0);
-    tmpObj.scale.set(scale ? scale[0] : 1, scale ? scale[1] : 1, scale ? scale[2] : 1);
-    tmpObj.rotation.set(rot ? rot[0] : 0, rot ? rot[1] : 0, rot ? rot[2] : 0, rot && rot[3] ? rot[3] : "XYZ");
-    tmpObj.updateMatrix();
-    return this.addMatrix(g, m, tmpObj.matrix);
-  };
-  Builder.prototype.addMatrix = function (g, m, matrix) {
-    var c = g.index ? g.toNonIndexed() : g.clone();
-    c.applyMatrix4(matrix);
-    this.parts.push({ g: c, m: m });
-    return this;
-  };
-  Builder.prototype.box = function (m, x, y, z, w, h, d, ry, rx, rz) {
-    return this.add(BOX(), m, [x, y, z], [w, h, d], [rx || 0, ry || 0, rz || 0]);
-  };
-  // Upright cylinder standing on y (bottom), radius r (top radius r * top).
-  Builder.prototype.cyl = function (m, x, y, z, r, h, seg, top) {
-    return this.add(cylGeo(top === undefined ? 1 : top, seg || 8), m, [x, y + h / 2, z], [r, h, r]);
-  };
-  // Builds one mesh per material (shadows on), in a group.
-  Builder.prototype.build = function (shadows) {
-    var byMat = {}, order = [];
-    this.parts.forEach(function (p) {
-      if (!byMat[p.m.uuid]) { byMat[p.m.uuid] = { m: p.m, list: [] }; order.push(p.m.uuid); }
-      byMat[p.m.uuid].list.push(p.g);
-    });
-    var group = new THREE.Group();
-    order.forEach(function (id) {
-      var e = byMat[id];
-      var mesh = new THREE.Mesh(mergeGeos(e.list), e.m);
-      mesh.castShadow = shadows !== false; mesh.receiveShadow = shadows !== false;
-      group.add(mesh);
-    });
-    this.parts = [];
-    return group;
-  };
-
-  function mergeGeos(list) {
-    var n = 0;
-    list.forEach(function (g) { n += g.attributes.position.count; });
-    var pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-    var o = 0;
-    list.forEach(function (g) {
-      var c = g.attributes.position.count;
-      pos.set(g.attributes.position.array.subarray(0, c * 3), o * 3);
-      if (g.attributes.normal) nor.set(g.attributes.normal.array.subarray(0, c * 3), o * 3);
-      if (g.attributes.uv) uv.set(g.attributes.uv.array.subarray(0, c * 2), o * 2);
-      o += c;
-      g.dispose();
-    });
-    var out = new THREE.BufferGeometry();
-    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    out.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-    out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    out.computeBoundingSphere();
-    return out;
-  }
-
-  // ---------- flags (procedural canvas textures) ----------
-
-  var flagTex = {};
-  function flagTexture(kind) {
-    if (flagTex[kind]) return flagTex[kind];
-    var c = document.createElement("canvas");
-    c.width = 96; c.height = 48;
-    var g = c.getContext("2d");
-    function union(w, h) {
-      g.fillStyle = "#1f3a7a"; g.fillRect(0, 0, w, h);
-      g.lineCap = "butt";
-      g.strokeStyle = "#ffffff"; g.lineWidth = h * 0.2;
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke();
-      g.strokeStyle = "#c8102e"; g.lineWidth = h * 0.07;
-      g.beginPath(); g.moveTo(0, 0); g.lineTo(w, h); g.moveTo(w, 0); g.lineTo(0, h); g.stroke();
-      g.fillStyle = "#ffffff"; g.fillRect(w * 0.42, 0, w * 0.16, h); g.fillRect(0, h * 0.34, w, h * 0.32);
-      g.fillStyle = "#c8102e"; g.fillRect(w * 0.45, 0, w * 0.1, h); g.fillRect(0, h * 0.4, w, h * 0.2);
-    }
-    if (kind === "union") union(96, 48);
-    else if (kind === "ensign") { // white ensign: St George's cross, union in the canton
-      g.fillStyle = "#f4f1e8"; g.fillRect(0, 0, 96, 48);
-      g.fillStyle = "#c8102e"; g.fillRect(58, 0, 10, 48); g.fillRect(0, 19, 96, 10);
-      union(44, 22);
-    } else if (kind === "red") { g.fillStyle = "#c8102e"; g.fillRect(0, 0, 96, 48); }
-    var t = new THREE.CanvasTexture(c);
-    t.userData.shared = true;
-    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    flagTex[kind] = t;
-    return t;
-  }
-  function flagMat(kind) {
-    var key = "flag_" + kind;
-    if (!mats[key]) {
-      mats[key] = new THREE.MeshStandardMaterial({ map: flagTexture(kind), side: THREE.DoubleSide, roughness: 0.9 });
-      mats[key].userData.shared = true;
-    }
-    return mats[key];
-  }
-  // A flag on a pole: returns the cloth mesh (it flutters in update).
-  function flagOn(group, B, kind, x, y, z, poleH, w) {
-    B.cyl(mat(COL.timberDark), x, y, z, 0.012, poleH, 5, 0.7);
-    B.add(sphereGeo(6), metal(COL.brass), [x, y + poleH, z], [0.018, 0.018, 0.018]);
-    var cloth = new THREE.Mesh(geo("flagcloth" + w, function () {
-      var g = new THREE.PlaneGeometry(w, w * 0.5, 6, 1);
-      g.translate(w / 2, 0, 0);
-      return g;
-    }), flagMat(kind));
-    cloth.position.set(x + 0.012, y + poleH - w * 0.27, z);
-    cloth.castShadow = true;
-    group.add(cloth);
-    return cloth;
-  }
-
-  // ---------- bases (one per level) ----------
-
-  // Adds the base for a level to B (built facing +x). Returns the height of
-  // the gun deck. r: footprint radius.
-  function base(B, level, opts) {
-    opts = opts || {};
-    var r = opts.r || 0.42;
-    if (level <= 1) {
-      // Field work: a plank deck ringed by wicker gabions and sandbags.
-      B.cyl(mat(COL.earth), 0, 0, 0, r + 0.02, 0.03, 10);
-      B.cyl(mat(COL.plank), 0, 0.03, 0, r - 0.04, 0.03, 8);
-      var n = 11;
-      for (var i = 0; i < n; i++) {
-        var a = (i / n) * Math.PI * 2 + 0.3;
-        if (opts.open && Math.cos(a) > 0.82) continue; // gap toward the channel
-        B.cyl(mat(COL.wicker), Math.cos(a) * (r - 0.02), 0.03, Math.sin(a) * (r - 0.02), 0.055, 0.1, 7);
-        B.cyl(mat(COL.earth), Math.cos(a) * (r - 0.02), 0.13, Math.sin(a) * (r - 0.02), 0.045, 0.01, 7);
-        if (i % 2) B.box(mat(COL.sandbag), Math.cos(a + 0.28) * (r - 0.06), 0.07, Math.sin(a + 0.28) * (r - 0.06), 0.09, 0.05, 0.06, -a - 0.28);
-      }
-      return 0.06;
-    }
-    if (level === 2) {
-      // Stone emplacement: dressed stone drum, timber deck, merlons.
-      B.cyl(mat(COL.stoneDark), 0, 0, 0, r + 0.04, 0.04, 8);
-      B.cyl(mat(COL.stone), 0, 0.04, 0, r, 0.12, 8, 0.97);
-      B.cyl(mat(COL.mortar), 0, 0.16, 0, r + 0.005, 0.012, 8);
-      B.cyl(mat(COL.plank), 0, 0.16, 0, r - 0.06, 0.02, 8);
-      parapet(B, r - 0.02, 0.17, 16, 0.06, 0.1, COL.stoneLight, opts.open);
-      return 0.18;
-    }
-    // Level 3 fort: plinth, tall drum, corbelled ring, turrets, brass and a flag.
-    B.cyl(mat(COL.stoneDark), 0, 0, 0, r + 0.07, 0.06, 8);
-    B.cyl(mat(COL.stone), 0, 0.06, 0, r + 0.02, 0.2, 8, 0.95);
-    B.cyl(mat(COL.stoneLight), 0, 0.26, 0, r + 0.05, 0.035, 8);
-    B.cyl(metal(COL.brass), 0, 0.235, 0, r + 0.025, 0.012, 8);
-    B.cyl(mat(COL.plank), 0, 0.295, 0, r - 0.04, 0.02, 8);
-    parapet(B, r + 0.02, 0.295, 16, 0.07, 0.12, COL.stoneLight, opts.open);
-    for (var k = 0; k < 4; k++) {
-      var ta = Math.PI / 4 + k * Math.PI / 2;
-      var tx = Math.cos(ta) * (r + 0.04), tz = Math.sin(ta) * (r + 0.04);
-      B.cyl(mat(COL.stone), tx, 0, tz, 0.08, 0.42, 8, 0.92);
-      B.cyl(mat(COL.stoneLight), tx, 0.42, tz, 0.09, 0.03, 8);
-      for (var m = 0; m < 4; m++) {
-        var ma = m * Math.PI / 2 + ta;
-        B.box(mat(COL.stoneLight), tx + Math.cos(ma) * 0.06, 0.47, tz + Math.sin(ma) * 0.06, 0.04, 0.05, 0.04, -ma);
-      }
-    }
-    return 0.31;
-  }
-
-  // A ring of parapet blocks, alternately tall (merlons) and low (crenels).
-  function parapet(B, r, y, n, low, high, color, open) {
+  // The solid ground inside a plan, from y0 to y1.
+  function prism(kit, P, y0, y1, side, topColour, topKind) {
+    var sides = [], top = [], n = P.length;
     for (var i = 0; i < n; i++) {
-      var a = (i + 0.5) / n * Math.PI * 2;
-      if (open && Math.cos(a) > 0.9) continue;
-      var h = i % 2 ? high : low;
-      B.box(mat(color), Math.cos(a) * r, y + h / 2, Math.sin(a) * r, 0.06, h, 2 * Math.PI * r / n * 0.98, -a);
+      var a = P[i], b = P[(i + 1) % n];
+      sides.push(a[0], y0, a[1], b[0], y0, b[1], b[0], y1, b[1], a[0], y0, a[1], b[0], y1, b[1], a[0], y1, a[1]);
+      top.push(0, y1, 0, a[0], y1, a[1], b[0], y1, b[1]);
+    }
+    kit.tris(sides, side);
+    kit.tagged({ kind: topKind === undefined ? KIND.deck : topKind }, function () { this.tris(top, topColour); });
+  }
+
+  // Walks round a plan, calling fn(x, z, angle, length, i) for each block of about `step`.
+  function along(P, step, shift, fn) {
+    var n = P.length, k = 0;
+    for (var i = 0; i < n; i++) {
+      var a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), m = Math.max(1, Math.round(L / step)), ang = Math.atan2(dz, dx);
+      for (var j = 0; j < m; j++) { var f = Math.min(0.995, (j + 0.5 + (shift && m > 1 ? (j % 2 ? 0.06 : -0.06) : 0)) / m); fn(a[0] + dx * f, a[1] + dz * f, -ang, L / m, k++); }
     }
   }
-
-  // ---------- guns ----------
-
-  // A cannon barrel turned on a lathe: cascabel, reinforces and a muzzle swell.
-  // Built along +x with the trunnions at the origin. len and bore in tiles.
-  function barrelGeo(len, bore, stubby) {
-    return geo("barrel" + len + "_" + bore + (stubby ? "s" : ""), function () {
-      var b = bore, P = stubby ?
-        [[0, -0.1], [0.35, -0.09], [0.3, -0.05], [0.95, -0.02], [1.0, 0.1], [1.0, 0.45], [0.9, 0.5], [0.85, 0.78], [1.05, 0.86], [1.05, 1.0], [0.6, 1.0], [0.6, 0.92]] :
-        [[0, -0.06], [0.4, -0.05], [0.32, -0.02], [0.95, 0], [1.0, 0.04], [1.0, 0.28], [0.9, 0.3], [0.86, 0.56], [0.78, 0.58], [0.72, 0.88], [0.86, 0.93], [0.86, 1.0], [0.5, 1.0], [0.5, 0.94]];
-      var pts = P.map(function (p) { return new THREE.Vector2(p[0] * b, p[1] * len); });
-      var g = new THREE.LatheGeometry(pts, 10);
-      g.rotateZ(-Math.PI / 2);        // axis +y -> +x
-      g.translate(-len * 0.32, 0, 0); // trunnions about a third along
-      return g;
+  // Courses of dressed stone, every block a slightly different shade.
+  function stoneWall(kit, P, y, h, courses, step, depth, colour) {
+    var ch = h / courses, was = kit.vary; kit.vary = 0.13;
+    for (var c = 0; c < courses; c++) along(P, step * (c % 2 ? 0.86 : 1), c % 2, function (x, z, ry, L) { kit.box(colour, x, y + ch * (c + 0.5), z, L * 0.95, ch * 0.9, depth, ry); });
+    kit.vary = was;
+  }
+  function logWall(kit, P, y, h, r) { // upright timbers, heads uneven
+    var was = kit.vary; kit.vary = 0.18;
+    along(P, r * 2.05, 0, function (x, z, ry, L, i) { kit.cyl(TIMBER, x, y, z, r, h * (0.94 + 0.12 * K.rand(i, 7)), 6, 0.8); });
+    kit.vary = was;
+    along(P, 0.3, 0, function (x, z, ry, L) { kit.box(TIMBER_DARK, x, y + h * 0.7, z, L, 0.022, r * 2.5, ry); });
+  }
+  function gabion(kit, x, y, z, r, h) { // a wicker basket of earth
+    kit.cyl(WICKER, x, y, z, r, h, 9, 1.08); kit.cyl(0x7d6438, x, y + h * 0.3, z, r * 1.05, h * 0.1, 9); kit.cyl(0x7d6438, x, y + h * 0.68, z, r * 1.09, h * 0.1, 9); kit.cyl(0x8b7048, x, y + h, z, r * 0.95, 0.006, 9);
+  }
+  function sandbag(kit, x, y, z, ry) { var was = kit.vary; kit.vary = 0.12; kit.add(K.shapes.ball(6), BAG, x, y + 0.02, z, 0.052, 0.024, 0.033, 0, ry, 0); kit.vary = was; }
+  function keg(kit, x, y, z, r, colour) { kit.cyl(colour || 0x8a5a30, x, y, z, r * 0.9, r * 1.15, 9, 1.12); kit.cyl(colour || 0x8a5a30, x, y + r * 1.15, z, r * 1.01, r * 1.05, 9, 0.88); [0.35, 1.75].forEach(function (f) { kit.cyl(0x2a2622, x, y + r * f, z, r * 1.03, r * 0.16, 9); }); kit.cyl(0x6b4526, x, y + r * 2.2, z, r * 0.8, 0.004, 9); }
+  function crate(kit, x, y, z, s, ry) { kit.box(BOARD, x, y + s * 0.4, z, s * 1.3, s * 0.8, s, ry); kit.box(TIMBER_DARK, x, y + s * 0.78, z, s * 1.34, s * 0.08, s * 1.04, ry); kit.box(TIMBER_DARK, x, y + s * 0.06, z, s * 1.34, s * 0.08, s * 1.04, ry); }
+  function shotPile(kit, x, y, z, r, rows, ry) { // a four-square pyramid of round shot in a timber frame
+    kit.box(TIMBER_DARK, x, y + r * 0.3, z, r * 2 * rows + r, r * 0.6, r * 2 * rows + r, ry || 0);
+    kit.tagged({ kind: KIND.metal }, function () {
+      for (var l = 0; l < rows; l++) for (var i = 0; i < rows - l; i++) for (var j = 0; j < rows - l; j++) this.ball(IRON, x + (i - (rows - l - 1) / 2) * r * 2, y + r * 1.2 + l * r * 1.5, z + (j - (rows - l - 1) / 2) * r * 2, r, 7);
     });
   }
+  function lamp(kit, x, y, z, s) {
+    kit.tagged({ kind: KIND.metal }, function () { this.cyl(IRON, x, y, z, 0.006 * s, 0.05 * s, 5); this.cyl(BRASS, x, y + 0.088 * s, z, 0.02 * s, 0.016 * s, 6, 0.1); });
+    kit.tagged({ glow: 1 }, function () { this.cyl(GLASS, x, y + 0.05 * s, z, 0.013 * s, 0.038 * s, 6, 1.2); });
+  }
 
-  // Wooden truck carriage with four wheels (built along +x).
-  function truckCarriage(B, len, width, h, wheelR) {
-    var wood = mat(COL.timber), dark = mat(COL.timberDark);
-    [-1, 1].forEach(function (s) {
-      B.box(wood, -0.02, h * 0.55, s * width / 2, len, h * 0.5, 0.03);
-      B.box(wood, -len * 0.25, h * 0.85, s * width / 2, len * 0.45, h * 0.3, 0.03);
-      [-1, 1].forEach(function (e) {
-        B.add(cylGeo(1, 10), dark, [e * len * 0.32, wheelR, s * (width / 2 + 0.02)], [wheelR, 0.03, wheelR], [Math.PI / 2, 0, 0]);
+  // The works of a land battery. Returns the height of the gun platform.
+  function fort(kit, type, level) {
+    var P = PLAN[type](0), top, i;
+    if (level === 1) { // boards on trodden earth, with baskets and sandbags to the front
+      prism(kit, PLAN[type](0.045), -0.05, 0.028, EARTH, 0xb4955f, KIND.plain);
+      prism(kit, PLAN[type](-0.035), 0.0, 0.055, TIMBER_DARK, BOARD);
+      along(P, 0.115, 0, function (x, z, ry, L, i) {
+        if (x > 0.12) gabion(kit, x, 0.028, z, 0.052, 0.1); else if (x > -0.2 || i % 3 === 0) sandbag(kit, x, 0.028, z, ry);
       });
-    });
-    B.box(dark, 0, wheelR, 0, 0.03, 0.025, width + 0.06);
-    B.box(dark, len * 0.32, wheelR, 0, 0.03, 0.025, width + 0.06);
-    B.box(wood, -len * 0.5, h * 0.4, 0, 0.03, h * 0.4, width);
+      return 0.055;
+    }
+    if (level === 2) { // timber revetment on a stone footing
+      stoneWall(kit, PLAN[type](0.035), -0.03, 0.09, 1, 0.13, 0.075, STONE_DARK);
+      prism(kit, PLAN[type](0.0), -0.05, 0.158, TIMBER_DARK, BOARD);
+      logWall(kit, P, 0.05, 0.175, 0.023);
+      along(PLAN[type](-0.01), 0.112, 0, function (x, z, ry) { if (x > 0.05) { sandbag(kit, x, 0.225, z, ry); if (x > 0.2) sandbag(kit, x - 0.01, 0.255, z, ry); } });
+      return 0.158;
+    }
+    // Finished fort: battered stone courses, a pale cornice, brass, merlons and lamps.
+    stoneWall(kit, PLAN[type](0.05), -0.03, 0.1, 1, 0.16, 0.085, STONE_DARK);
+    prism(kit, PLAN[type](0.0), -0.05, 0.268, STONE_DARK, 0xcaa06a);
+    stoneWall(kit, PLAN[type](0.012), 0.07, 0.19, 3, 0.125, 0.07, STONE);
+    along(PLAN[type](0.022), 0.2, 0, function (x, z, ry, L) { kit.box(STONE_LIGHT, x, 0.272, z, L * 1.02, 0.03, 0.1, ry); });
+    kit.tagged({ kind: KIND.brass }, function () { along(PLAN[type](0.052), 0.3, 0, function (x, z, ry, L) { kit.box(BRASS, x, 0.249, z, L, 0.012, 0.022, ry); }); });
+    kit.vary = 0.08;
+    along(PLAN[type](0.012), 0.082, 0, function (x, z, ry, L, i) { if (i % 2) kit.box(STONE_LIGHT, x, 0.322, z, L * 1.15, 0.075, 0.06, ry); else kit.box(STONE, x, 0.295, z, L, 0.022, 0.06, ry); });
+    kit.vary = 0;
+    for (i = -1; i <= 1; i += 2) { // a pair of gate piers at the back, with lamps
+      var bx = type === "carronade" ? -0.36 : -0.37, bz = i * (type === "carronade" ? 0.25 : 0.3);
+      kit.vary = 0.1; for (var c = 0; c < 4; c++) kit.box(STONE, bx, 0.05 + c * 0.095, bz, 0.115, 0.088, 0.115, 0.02 * c); kit.vary = 0;
+      kit.box(STONE_LIGHT, bx, 0.4, bz, 0.135, 0.022, 0.135); lamp(kit, bx, 0.41, bz, 1.25);
+    }
+    for (i = 0; i < 4; i++) kit.box(STONE, -0.44 - i * 0.03, 0.2 - i * 0.06, 0, 0.034, 0.075, 0.2); // steps up
+    return 0.268;
   }
 
-  // Carronade slide: a wedge bed on a pivoting slide.
-  function slideCarriage(B, len, width) {
-    B.box(mat(COL.timberDark), 0, 0.025, 0, len, 0.05, width * 0.8);
-    B.box(mat(COL.timber), -0.02, 0.07, 0, len * 0.8, 0.04, width * 0.6);
-    B.box(mat(COL.timber), 0.03, 0.1, 0, len * 0.4, 0.05, width * 0.45);
-    B.cyl(metal(COL.iron), len * 0.4, 0, 0, 0.02, 0.06, 6);
-  }
+  // ---------------- guns ----------------
 
-  // Garrison carriage for the long gun: deeper, with iron-bound wheels.
-  function garrisonCarriage(B, len, width) {
-    truckCarriage(B, len, width, 0.12, 0.05);
+  // A barrel turned along +x from its profile [along 0..1, radius share].
+  var CANNON = [[-0.07, 0], [-0.065, 0.32], [-0.035, 0.36], [-0.015, 0.24], [0, 0.95], [0.03, 1], [0.035, 1.12], [0.06, 1.12], [0.065, 1], [0.27, 0.94], [0.275, 1.04], [0.3, 1.04], [0.305, 0.86], [0.55, 0.77], [0.555, 0.86], [0.575, 0.86], [0.58, 0.72], [0.9, 0.6], [0.94, 0.78], [0.985, 0.8], [1, 0.72], [1, 0.42], [0.93, 0.36]];
+  var SMASHER = [[-0.14, 0], [-0.13, 0.34], [-0.08, 0.38], [-0.04, 0.26], [0, 0.96], [0.08, 1.05], [0.16, 1.08], [0.18, 1], [0.5, 0.95], [0.52, 1.05], [0.58, 1.05], [0.6, 0.9], [0.84, 0.88], [0.9, 1.06], [1, 1.08], [1, 0.72], [0.86, 0.66]];
+  function barrel(kit, profile, len, r, y, x0, elev, colour) {
+    var g = new THREE.LatheGeometry(profile.map(function (p) { return new THREE.Vector2(p[1] * r, p[0] * len); }), 12);
+    g.rotateZ(-Math.PI / 2);
+    kit.tagged({ kind: KIND.metal }, function () { this.add(g, colour || IRON, x0, y, 0, 1, 1, 1, 0, 0, elev || 0); this.spar(colour || IRON, [x0 + len * 0.3, y, -r * 1.9], [x0 + len * 0.3, y, r * 1.9], r * 0.34, r * 0.34, 7); }); // trunnions
+  }
+  function wheel(kit, x, y, z, r, iron) {
+    kit.add(K.shapes.cyl(12, 1), TIMBER_DARK, x, y, z - 0.012, r, 0.024, r, Math.PI / 2, 0, 0);
+    kit.tagged({ kind: iron ? KIND.metal : KIND.plain }, function () { this.add(K.shapes.cyl(12, 1), iron ? IRON : 0x3a2716, x, y, z - 0.008, r * 1.08, 0.016, r * 1.08, Math.PI / 2, 0, 0); this.ball(iron ? BRASS : IRON, x, y, z + (z > 0 ? 0.014 : -0.014), r * 0.26, 6); });
+  }
+  // Stepped cheeks on four small wheels.
+  function truckCarriage(kit, len, w, h, r, paint, iron) {
     [-1, 1].forEach(function (s) {
-      [-1, 1].forEach(function (e) {
-        B.add(cylGeo(1, 10), metal(COL.iron), [e * len * 0.32, 0.05, s * (width / 2 + 0.036)], [0.052, 0.006, 0.052], [Math.PI / 2, 0, 0]);
-      });
+      kit.box(paint, 0.01, r + h * 0.3, s * w / 2, len, h * 0.6, 0.032); kit.box(paint, 0.03, r + h * 0.72, s * w / 2, len * 0.7, h * 0.3, 0.032); kit.box(paint, 0.055, r + h * 0.98, s * w / 2, len * 0.36, h * 0.26, 0.032);
+      kit.tagged({ kind: KIND.metal }, function () { this.box(IRON, 0.055, r + h * 1.13, s * w / 2, len * 0.22, 0.01, 0.036); });
+      wheel(kit, len * 0.34, r, s * (w / 2 + 0.034), r, iron); wheel(kit, -len * 0.34, r * 0.92, s * (w / 2 + 0.034), r * 0.92, iron);
     });
+    kit.box(TIMBER_DARK, len * 0.34, r, 0, 0.026, 0.026, w + 0.07); kit.box(TIMBER_DARK, -len * 0.34, r, 0, 0.026, 0.026, w + 0.07); kit.box(paint, -0.02, r + h * 0.25, 0, len * 0.7, 0.02, w * 0.9);
+    kit.box(0xc79a5a, -len * 0.3, r + h * 0.62, 0, len * 0.26, 0.02, 0.05); // the quoin that sets the elevation
   }
 
-  function roundShotPile(B, x, z, n, r) {
-    var m = metal(COL.iron), k = 0;
-    for (var row = 0; row < 3 && k < n; row++) {
-      for (var i = 0; i < 3 - row && k < n; i++, k++) {
-        B.add(sphereGeo(6), m, [x + (i - (2 - row) / 2) * r * 2, r + row * r * 1.6, z], [r, r, r]);
+  function crewLook(level) { return level === 3 ? { coat: 0x26407c, legs: WHITE, hat: "shako", belts: true, plume: RED } : level === 2 ? { coat: 0x26407c, legs: WHITE, hat: "shako" } : { coat: 0xe9e0ca, legs: 0x3f5a92, hat: RED }; }
+
+  // Each gun: under(kit) turns with it, kick(kit) also recoils.
+  // mouth: where the shot leaves. recoil: how far it runs in (tiles).
+  var GUNS = {
+    carronade: function (level) {
+      var r = 0.074 + level * 0.006, len = 0.28 + level * 0.012, paint = level === 3 ? 0x8c2f22 : level === 2 ? 0x9a6a3c : TIMBER;
+      return {
+        recoil: 0.12, mouth: [0.24 + level * 0.01, 0.166, 0],
+        under: function (k) { // the slide, on a pivot, with a curved rail
+          k.box(TIMBER_DARK, -0.01, 0.022, 0.05, 0.42, 0.032, 0.036); k.box(TIMBER_DARK, -0.01, 0.022, -0.05, 0.42, 0.032, 0.036); k.box(TIMBER, -0.01, 0.034, 0, 0.42, 0.012, 0.13);
+          k.tagged({ kind: KIND.metal }, function () { this.cyl(IRON, 0.17, 0, 0, 0.03, 0.055, 8); for (var i = -3; i <= 3; i++) this.box(IRON, -0.2 + Math.abs(i) * 0.007, 0.008, i * 0.035, 0.018, 0.014, 0.038, i * 0.12); if (level > 1) { this.box(BRASS, -0.18, 0.046, 0, 0.012, 0.014, 0.13); } });
+        },
+        kick: function (k) {
+          k.box(paint, 0.0, 0.068, 0, 0.29, 0.056, 0.13); k.box(paint, 0.035, 0.112, 0.056, 0.12, 0.07, 0.026); k.box(paint, 0.035, 0.112, -0.056, 0.12, 0.07, 0.026);
+          barrel(k, SMASHER, len, r, 0.158, -0.055, 0.03);
+          k.tagged({ kind: KIND.metal }, function () { this.spar(level === 3 ? BRASS : IRON, [-0.12, 0.094, 0], [-0.12, 0.14, 0], 0.01, 0.01, 6); this.box(level === 3 ? BRASS : IRON, -0.12, 0.09, 0, 0.012, 0.012, 0.07); if (level > 1) for (var i = 0; i < 2; i++) this.box(level === 3 ? BRASS : IRON, 0.09 - i * 0.16, 0.07, 0, 0.014, 0.06, 0.134); });
+        }
+      };
+    },
+    chainshot: function (level) {
+      var r = 0.045 + level * 0.003, len = 0.36 + level * 0.02, paint = level === 3 ? 0x24407a : level === 2 ? 0x9a5a30 : 0x8a4a28;
+      return {
+        recoil: 0.09, mouth: [0.3 + level * 0.012, 0.166, 0],
+        under: function (k) { // breeching ropes
+          [-1, 1].forEach(function (s) { k.spar(ROPE, [-0.17, 0.09, s * 0.03], [0.02, 0.04, s * 0.19], 0.009, 0.009, 5); k.tagged({ kind: KIND.metal }, function () { this.ball(IRON, 0.02, 0.03, s * 0.19, 0.018, 6); }); });
+        },
+        kick: function (k) {
+          truckCarriage(k, 0.27, 0.12, 0.09, 0.036, paint, level > 1);
+          barrel(k, CANNON, len, r, 0.158, -0.09, 0.04, level === 3 ? 0x2b2a2a : IRON);
+          k.tagged({ kind: KIND.metal }, function () { // a chain slung round the breech
+            for (var i = 0; i < 7; i++) { var a = i / 6 * Math.PI; this.add(K.shapes.ball(4), level === 3 ? BRASS : 0x4a4b52, 0.0, 0.158 - Math.sin(a) * 0.064, Math.cos(a) * 0.07, 0.013, 0.009, 0.011, a, 0, 0); }
+          });
+        }
+      };
+    },
+    longgun: function (level) {
+      var r = 0.05 + level * 0.004, len = 0.6 + level * 0.055, paint = level === 3 ? 0x5f6b76 : level === 2 ? 0x8a5a34 : TIMBER;
+      return {
+        recoil: 0.15, mouth: [0.44 + level * 0.05, 0.2 + level * 0.008, 0],
+        under: function (k) {
+          k.box(TIMBER_DARK, 0, 0.012, 0.09, 0.5, 0.02, 0.04); k.box(TIMBER_DARK, 0, 0.012, -0.09, 0.5, 0.02, 0.04);
+          if (level > 1) k.tagged({ kind: KIND.metal }, function () { this.box(IRON, 0, 0.026, 0.09, 0.5, 0.006, 0.014); this.box(IRON, 0, 0.026, -0.09, 0.5, 0.006, 0.014); });
+        },
+        kick: function (k) {
+          truckCarriage(k, 0.34, 0.145, 0.1, 0.05, paint, true);
+          barrel(k, CANNON, len, r, 0.19, -0.155, 0.045);
+          k.tagged({ kind: KIND.brass }, function () {
+            this.spar(BRASS, [-0.13, 0.09, 0], [-0.13, 0.16, 0], 0.009, 0.009, 6); this.add(K.shapes.cyl(8, 1), BRASS, -0.13, 0.106, 0, 0.03, 0.007, 0.03); // elevating screw
+            if (level > 1) this.box(BRASS, -0.105, 0.19 + r * 1.12, 0, 0.02, 0.012, 0.012); // sight
+            if (level === 3) { [0.03, 0.29, 0.56, 0.95].forEach(function (f) { this.add(K.shapes.cyl(12, 1), BRASS, -0.155 + len * f, 0.19 + len * f * 0.045, 0, r * (f > 0.9 ? 0.9 : 1.2 - f * 0.45), 0.02, r * (f > 0.9 ? 0.9 : 1.2 - f * 0.45), 0, 0, -Math.PI / 2 + 0.045); }, this); }
+          });
+        }
+      };
+    }
+  };
+
+  // What each battery keeps about it: stores on the works, by level.
+  var STORES = {
+    marines: function (k, y, lv) {
+      crate(k, -0.22, y, 0.26, 0.075, 0.2); keg(k, -0.23, y, 0.14, 0.032);
+      k.box(0x3a2716, -0.1, y + 0.1, -0.33, 0.02, 0.2, 0.02); k.box(0x3a2716, -0.24, y + 0.1, -0.33, 0.02, 0.2, 0.02); k.box(TIMBER, -0.17, y + 0.17, -0.33, 0.17, 0.018, 0.03); // musket rack
+      for (var i = 0; i < 2 + lv; i++) { var x = -0.235 + i * 0.033; k.spar(0x6b4526, [x, y, -0.315], [x, y + 0.15, -0.34], 0.008, 0.006, 5); k.tagged({ kind: KIND.metal }, function () { this.spar(0x9a9ca2, [x, y + 0.13, -0.337], [x, y + 0.26, -0.357], 0.0045, 0.004, 4); }); }
+      // the breastwork in front of them, waist high
+      if (lv === 1) for (i = -3; i <= 3; i++) { sandbag(k, 0.24, y, i * 0.088, Math.PI / 2); if (Math.abs(i) < 3) sandbag(k, 0.24, y + 0.038, i * 0.088 + 0.04, Math.PI / 2); }
+      if (lv === 2) { k.box(TIMBER, 0.255, y + 0.05, 0, 0.035, 0.1, 0.66); k.box(TIMBER_DARK, 0.255, y + 0.105, 0, 0.05, 0.018, 0.7); keg(k, -0.14, y, 0.28, 0.03, RED); }
+      if (lv > 1) { k.box(RED, -0.235, y + 0.15, -0.05, 0.12, 0.3, 0.12); k.roof(SLATE, -0.235, y + 0.3, -0.05, 0.15, 0.075, 0.15); k.box(0x1a1410, -0.172, y + 0.12, -0.05, 0.006, 0.2, 0.066); k.box(WHITE, -0.171, y + 0.255, -0.05, 0.006, 0.012, 0.09); }
+      if (lv === 3) { k.cyl(RED, -0.06, y, 0.3, 0.045, 0.06, 10); k.cyl(WHITE, -0.06, y + 0.06, 0.3, 0.046, 0.005, 10); k.tagged({ kind: KIND.brass }, function () { this.cyl(BRASS, -0.06, y + 0.004, 0.3, 0.048, 0.01, 10); this.cyl(BRASS, -0.06, y + 0.048, 0.3, 0.048, 0.01, 10); }); }
+    },
+    carronade: function (k, y, lv) {
+      shotPile(k, -0.2, y, -0.2, 0.026 + lv * 0.001, lv === 1 ? 2 : 3, 0.3); keg(k, -0.24, y, 0.17, 0.04);
+      if (lv > 1) { keg(k, -0.15, y, 0.25, 0.038); keg(k, -0.245, y + 0.09, 0.2, 0.03, RED); }
+      if (lv > 2) { shotPile(k, -0.05, y, 0.29, 0.024, 2, 0.1); }
+      k.cyl(0x5a3d22, -0.07, y, -0.29, 0.03, 0.05, 8, 1.15); k.cyl(0x3d7ea0, -0.07, y + 0.044, -0.29, 0.029, 0.003, 8); // a tub of water for the sponge
+    },
+    chainshot: function (k, y, lv) {
+      var link = function (x, z, a) { // two balls and their chain, laid out ready
+        k.tagged({ kind: KIND.metal }, function () { var c = Math.cos(a) * 0.06, s = Math.sin(a) * 0.06; this.ball(IRON, x + c, y + 0.026, z + s, 0.027, 7); this.ball(IRON, x - c, y + 0.026, z - s, 0.027, 7); for (var i = -1; i <= 1; i++) this.box(0x55565c, x + c * i * 0.4, y + 0.026, z + s * i * 0.4, 0.026, 0.009, 0.014, -a, i ? 0.7 : 0); });
+      };
+      for (var i = 0; i < 1 + lv; i++) link(-0.2 + (i % 2) * 0.03, 0.27 - i * 0.07, 0.5 + i * 0.35);
+      // a stump of mast with a yard: chain hung up to be sorted, by the fathom
+      var H = 0.36 + lv * 0.09; k.spar(TIMBER, [-0.27, y, -0.22], [-0.27, y + H, -0.22], 0.021, 0.014, 7); k.spar(TIMBER_DARK, [-0.27, y + H * 0.82, -0.36], [-0.27, y + H * 0.82, -0.06], 0.011, 0.009, 6);
+      k.tagged({ kind: KIND.metal }, function () { for (var c = 0; c < 2 + lv; c++) { var z = -0.33 + c * 0.055, n = 5 + (c * 3 + lv) % 4; for (var j = 0; j < n; j++) this.box(0x4a4b52, -0.27, y + H * 0.8 - j * 0.026, z, 0.012, 0.022, 0.006, j % 2 ? Math.PI / 2 : 0); if (c % 2 === 0) this.ball(IRON, -0.27, y + H * 0.8 - n * 0.026 - 0.016, z, 0.023, 6); } });
+      k.cyl(ROPE, -0.1, y, -0.3, 0.05, 0.022, 10); k.cyl(ROPE, -0.1, y + 0.022, -0.3, 0.04, 0.02, 10); k.cyl(0x6e5a38, -0.1, y + 0.03, -0.3, 0.02, 0.013, 8);
+      if (lv > 1) { k.box(TIMBER, 0.03, y + 0.07, 0.335, 0.4, 0.015, 0.02); k.box(TIMBER, 0.03, y + 0.07, -0.355, 0.24, 0.015, 0.02); }
+      if (lv > 2) { crate(k, -0.03, y, 0.3, 0.07, 0.1); k.tagged({ kind: KIND.brass }, function () { this.ball(BRASS, -0.27, y + H + 0.012, -0.22, 0.02, 7); }); }
+    },
+    longgun: function (k, y, lv) {
+      shotPile(k, -0.2, y, 0.21, 0.025, lv === 1 ? 2 : 3, 0);
+      var stone = lv > 1 ? STONE_LIGHT : TIMBER; k.box(stone, -0.24, y + 0.065, -0.2, 0.15, 0.13, 0.15); k.roof(lv > 1 ? SLATE : 0x6b3f2a, -0.24, y + 0.13, -0.2, 0.18, 0.075, 0.18); k.box(TIMBER_DARK, -0.164, y + 0.05, -0.2, 0.005, 0.095, 0.055); // powder store
+      k.spar(0xc9a268, [-0.02, y + 0.012, -0.26], [0.26, y + 0.012, -0.19], 0.007, 0.007, 5); k.cyl(BAG, 0.26, y, -0.19, 0.016, 0.03, 7); // rammer
+      if (lv > 1) keg(k, -0.11, y, -0.29, 0.03, RED);
+      if (lv > 2) { shotPile(k, 0.04, y, 0.27, 0.022, 2, 0); k.tagged({ kind: KIND.brass }, function () { this.spar(BRASS, [-0.05, y + 0.13, -0.33], [0.05, y + 0.155, -0.33], 0.011, 0.014, 7); }); [[-0.04, 0.02], [0.02, 0.02], [-0.01, -0.03]].forEach(function (o) { k.spar(TIMBER_DARK, [0, y + 0.135, -0.33], [o[0] * 1.4, y, -0.33 + o[1] * 1.4], 0.005, 0.005, 4); }); } // the captain's telescope
+    }
+  };
+
+  // ---------------- geometry, built once per type and level ----------------
+
+  var cache = {};
+  function once(key, make) { return cache[key] || (cache[key] = make()); }
+  function kitted(seed, fn) { var k = new Kit(seed); fn(k); return k.merge(); }
+
+  function worksFor(type, level) {
+    return once(type + level, function () {
+      var out = {}, flags = [], kit = new Kit(level * 7 + type.length);
+      out.top = fort(kit, type, level);
+      STORES[type](kit, out.top, level);
+      if (level > 1) { // colours at the back: a pennant, then the Union flag on a tall staff
+        var H = level === 3 ? 0.72 : 0.46, fx = -0.35, fz = type === "longgun" ? 0.03 : 0.0; if (type === "carronade") fx = -0.33;
+        kit.spar(TIMBER_DARK, [fx, out.top - 0.05, fz], [fx, out.top + H, fz], 0.013, 0.008, 6); kit.tagged({ kind: KIND.brass }, function () { this.ball(BRASS, fx, out.top + H, fz, 0.018, 7); });
+        flags.push(level === 3 ? { row: FLAG.command, at: [fx, out.top + H - 0.015, fz], w: 0.3, h: 0.19 } : { row: FLAG.pennant, at: [fx, out.top + H - 0.012, fz], w: 0.26, h: 0.05, taper: 0.75 });
       }
-    }
-  }
-
-  // Two balls joined by a chain bar, lying on the deck.
-  function chainShot(B, x, y, z, a) {
-    var m = metal(COL.iron), d = 0.045;
-    B.add(sphereGeo(6), m, [x + Math.cos(a) * d, y, z + Math.sin(a) * d], [0.022, 0.022, 0.022]);
-    B.add(sphereGeo(6), m, [x - Math.cos(a) * d, y, z - Math.sin(a) * d], [0.022, 0.022, 0.022]);
-    B.box(m, x, y, z, d * 2, 0.008, 0.008, -a);
-  }
-
-  // A gun group: merged carriage plus one or more barrels that recoil.
-  function gunGroup(buildCarriage, barrels) {
-    var gun = new THREE.Group();
-    var B = new Builder();
-    buildCarriage(B);
-    gun.add(B.build());
-    var list = barrels.map(function (b) {
-      var mesh = new THREE.Mesh(b.geo, b.mat);
-      mesh.position.set(b.x || 0, b.y, b.z || 0);
-      mesh.rotation.z = b.elev || 0.06;
-      mesh.castShadow = true;
-      mesh.userData.restX = b.x || 0;
-      gun.add(mesh);
-      return mesh;
+      out.solid = kit.merge(); out.flags = K.flagGeometry(flags);
+      return out;
     });
-    gun.userData.barrels = list;
-    // Where muzzle flashes start (effects3d reads userData.muzzle).
-    var muzzle = new THREE.Object3D();
-    muzzle.position.x = barrels[0].mouth || 0.2;
-    list[0].add(muzzle);
-    gun.userData.muzzle = muzzle;
-    return gun;
   }
 
-  // ---------- the batteries ----------
+  function add(root, geo, mat, shadow) { var m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = shadow !== false; root.add(m); return m; }
 
-  // Every land battery: the base turns to face the channel, the gun to aim.
-  function landBattery(tower, buildTop) {
-    var level = tower.level || 1;
-    var root = new THREE.Group();
-    var baseGroup = new THREE.Group();
-    baseGroup.rotation.y = -(tower.heading || 0);
-    root.add(baseGroup);
-    var B = new Builder();
-    var top = base(B, level, { open: false });
-    var extra = buildTop(B, top, level, baseGroup, root) || {};
-    baseGroup.add(B.build());
-    if (level === 3 && !extra.noFlag) {
-      var FB = new Builder();
-      root.userData.flag = flagOn(baseGroup, FB, "union", -0.36, top, -0.36, 0.55, 0.22);
-      baseGroup.add(FB.build());
-    }
-    if (extra.gun) {
-      extra.gun.position.y = top;
-      root.add(extra.gun);
-      root.userData.gun = extra.gun;
-      root.userData.barrels = extra.gun.userData.barrels;
-      root.userData.barrel = root.userData.barrels && root.userData.barrels[0];
-      root.userData.muzzle = extra.gun.userData.muzzle;
+  // Three flags of the signal book on a light staff: raised over each battery
+  // the England Expects signal quickens, and struck when it ends.
+  function signalHoist(root, set, x, y, z, high) {
+    var g = new THREE.Group(); g.position.set(x, y, z);
+    add(g, once("staff" + high, function () { return kitted(1, function (k) { k.spar(TIMBER_DARK, [0, 0, 0], [0, high, 0], 0.01, 0.006, 5); k.tagged({ kind: KIND.brass }, function () { this.ball(BRASS, 0, high, 0, 0.013, 6); }); }); }), set.paint, false);
+    add(g, once("signals" + high, function () { return K.flagGeometry([4, 6, 5].map(function (row, i) { return { row: row, at: [0, high - 0.02 - i * 0.105, 0], w: 0.15, h: 0.095 }; })); }), set.flag, false);
+    g.visible = false; g.userData.high = high;
+    root.add(g);
+    return g;
+  }
+
+  // ---------------- land batteries ----------------
+
+  function landBattery(tower) {
+    var type = tower.type, level = tower.level || 1, set = setFor("ally"), W = worksFor(type, level), root = new THREE.Group();
+    var base = new THREE.Group(); base.rotation.y = -(tower.heading || 0); root.add(base);
+    add(base, W.solid, set.paint);
+    if (W.flags) add(base, W.flags, set.flag);
+    var gun = new THREE.Group(); gun.position.y = W.top; root.add(gun);
+    var u = root.userData; u.gun = gun; u.top = W.top; u.since = 99; u.men = [];
+    u.hoist = signalHoist(base, set, -0.02, W.top, type === "marines" ? 0.36 : 0.33, 0.62);
+    if (type === "marines") squad(u, gun, level, set);
+    else {
+      var spec = GUNS[type](level);
+      add(gun, once(type + level + "under", function () { return kitted(2, spec.under); }), set.paint);
+      u.kickPart = add(gun, once(type + level + "kick", function () { return kitted(3, spec.kick); }), set.paint);
+      u.recoil = spec.recoil;
+      u.muzzle = new THREE.Object3D(); u.muzzle.position.fromArray(spec.mouth); gun.add(u.muzzle);
+      // The crew: a gunner with the match, a rammer who works between shots, and at level 3 an officer.
+      var look = crewLook(level), s = 0.24;
+      add(gun, once("gunner" + level, function () {
+        return kitted(4, function (k) {
+          k.man(-0.2, 0, 0.15, s, Object.assign({ ry: -0.5, pose: "haul" }, look)); k.spar(0x6b4526, [-0.13, 0.13, 0.12], [-0.05, 0.19, 0.075], 0.005, 0.005, 4); k.tagged({ glow: 1 }, function () { this.ball(0xffa040, -0.05, 0.193, 0.075, 0.009, 5); });
+          if (level === 3) { k.man(-0.27, 0, -0.06, s * 1.04, { coat: 0x26407c, legs: WHITE, hat: "bicorne", epaulettes: true, ry: 0.2 }); k.tagged({ kind: KIND.metal }, function () { this.spar(0xd9dce2, [-0.24, 0.13, -0.13], [-0.13, 0.22, -0.15], 0.005, 0.002, 4); }); }
+        });
+      }), set.paint);
+      u.rammer = add(gun, once("rammer" + level, function () { return kitted(5, function (k) { k.man(0, 0, 0, s, Object.assign({ ry: 0, pose: "aim" }, look)); k.spar(0xc9a268, [-0.05, 0.145, 0.03], [0.25, 0.155, 0.03], 0.0065, 0.0065, 5); k.add(K.shapes.cyl(7, 1), BAG, 0.25, 0.155, 0.03, 0.014, 0.03, 0.014, 0, 0, -Math.PI / 2); }); }), set.paint);
+      u.rammer.position.set(0.04, 0, -0.15);
     }
     return root;
   }
 
-  function marines(tower) {
-    return landBattery(tower, function (B, top, level, baseGroup) {
-      // A low breastwork of sandbags at the front, and a powder keg behind.
-      if (level === 1) {
-        for (var i = -2; i <= 2; i++) B.box(mat(COL.sandbag), 0.2, top + 0.03, i * 0.075, 0.07, 0.06, 0.075, 0.1 * i);
-      }
-      B.cyl(mat(COL.timber), -0.22, top, 0.2, 0.04, 0.07, 8, 0.85);
-      B.cyl(metal(COL.iron), -0.22, top + 0.03, 0.2, 0.042, 0.008, 8);
-      if (level >= 2) { // a red sentry box at the back
-        B.box(mat(COL.red), -0.26, top + 0.11, -0.2, 0.1, 0.22, 0.1);
-        B.add(roofGeo(), mat(COL.roof), [-0.26, top + 0.22, -0.2], [0.12, 0.08, 0.1]);
-        B.box(mat(COL.black), -0.205, top + 0.09, -0.2, 0.005, 0.15, 0.06);
-      }
-      // The squad: more men each level, in a line abreast that turns to aim.
-      var n = level + 1;
-      var gun = new THREE.Group();
-      var MB = new Builder(), KB = new Builder();
-      for (var k = 0; k < n; k++) {
-        var z = (k - (n - 1) / 2) * 0.12, x = (k % 2) * -0.06;
-        marine(MB, x, 0, z, level === 3 && k === 0);
-        // Musket at the shoulder, levelled at the enemy.
-        KB.box(mat(COL.timberDark), x + 0.09, 0.2, z + 0.025, 0.16, 0.014, 0.014);
-        KB.box(metal(COL.iron), x + 0.2, 0.203, z + 0.025, 0.08, 0.008, 0.008);
-        KB.box(metal(0xd8d8d8), x + 0.25, 0.205, z + 0.025, 0.04, 0.004, 0.004);
-      }
-      gun.add(MB.build());
-      var muskets = KB.build();
-      muskets.userData.restX = 0;
-      gun.add(muskets);
-      gun.userData.barrels = [muskets];
-      var muzzle = new THREE.Object3D();
-      muzzle.position.set(0.27, 0.205, 0);
-      muskets.add(muzzle);
-      gun.userData.muzzle = muzzle;
-      gun.userData.recoil = 0.025;
-      return { gun: gun };
+  // Marines in line abreast, each with his musket: levelled, or upright while he loads.
+  function squad(u, gun, level, set) {
+    var n = level + 1, s = 0.265, look = { coat: RED, legs: WHITE, belts: true, hat: "shako", plume: level === 3 ? WHITE : level === 2 ? RED : 0 };
+    var aim = once("marineAim" + level, function () {
+      return kitted(6, function (k) { k.man(0, 0, 0, s, Object.assign({ pose: "aim" }, look)); k.spar(0x6b4526, [-0.01, 0.166, 0.02], [0.13, 0.17, 0.02], 0.0095, 0.007, 5); k.tagged({ kind: KIND.metal }, function () { this.spar(0x9a9ca2, [0.08, 0.176, 0.02], [0.225, 0.179, 0.02], 0.0055, 0.005, 5); this.spar(0xd9dce2, [0.22, 0.175, 0.02], [0.275, 0.176, 0.02], 0.003, 0.0012, 4); }); });
     });
-  }
-
-  // One Royal Marine: white breeches, red coat with white cross-belts, black hat.
-  function marine(B, x, y, z, officer) {
-    var red = mat(COL.red), white = mat(COL.white), black = mat(COL.black);
-    B.box(white, x, y + 0.045, z - 0.018, 0.04, 0.09, 0.028);
-    B.box(white, x, y + 0.045, z + 0.018, 0.04, 0.09, 0.028);
-    B.box(black, x + 0.005, y + 0.006, z, 0.05, 0.012, 0.075);
-    B.box(red, x, y + 0.135, z, 0.055, 0.1, 0.08);
-    B.box(red, x - 0.008, y + 0.085, z, 0.06, 0.03, 0.084); // coat tails
-    B.box(white, x + 0.002, y + 0.135, z, 0.057, 0.012, 0.082, 0, 0.7);
-    B.box(white, x + 0.002, y + 0.135, z, 0.057, 0.012, 0.082, 0, -0.7);
-    B.box(red, x + 0.05, y + 0.17, z + 0.045, 0.1, 0.022, 0.022); // arm along the musket
-    B.add(sphereGeo(7), mat(COL.skin), [x, y + 0.21, z], [0.026, 0.028, 0.026]);
-    if (officer) {
-      B.add(roofGeo(), black, [x, y + 0.235, z], [0.07, 0.04, 0.035], [0, Math.PI / 2, 0]);
-      B.box(metal(COL.brass), x, y + 0.165, z - 0.045, 0.03, 0.03, 0.01);
-    } else {
-      B.cyl(black, x, y + 0.228, z, 0.025, 0.035, 8, 0.85);
-      B.cyl(black, x, y + 0.226, z, 0.036, 0.006, 8);
+    var load = once("marineLoad" + level, function () {
+      return kitted(6, function (k) { k.man(0, 0, 0, s, Object.assign({ pose: "haul" }, look)); k.spar(0x6b4526, [0.075, 0.0, 0.01], [0.085, 0.13, 0.015], 0.0095, 0.007, 5); k.tagged({ kind: KIND.metal }, function () { this.spar(0x9a9ca2, [0.085, 0.12, 0.015], [0.094, 0.235, 0.018], 0.0055, 0.005, 5); this.spar(0xc9a268, [0.1, 0.17, 0.02], [0.105, 0.3, 0.02], 0.003, 0.003, 4); }); });
+    });
+    for (var i = 0; i < n; i++) {
+      var man = new THREE.Group(), a = add(man, aim, set.paint), l = add(man, load, set.paint);
+      man.position.set(0.075 - (i % 2) * 0.055, 0, (i - (n - 1) / 2) * 0.145); l.visible = false;
+      man.userData = { aim: a, load: l, since: 99, x: man.position.x, k: i * 0.17 };
+      gun.add(man); u.men.push(man);
     }
+    if (level > 1) add(gun, once("sergeant" + level, function () {
+      return kitted(8, function (k) {
+        k.man(-0.12, 0, (n / 2) * 0.145 + 0.01, s * 1.04, { coat: RED, legs: WHITE, belts: true, hat: level === 3 ? "bicorne" : "shako", epaulettes: true, ry: -0.35 });
+        var z = (n / 2) * 0.145 - 0.05; if (level === 3) k.tagged({ kind: KIND.metal }, function () { this.spar(0xd9dce2, [-0.07, 0.14, z], [0.04, 0.27, z - 0.02], 0.006, 0.002, 4); }); else k.spar(0x6b4526, [-0.06, 0, z], [-0.06, 0.36, z], 0.006, 0.005, 4);
+      });
+    }), set.paint);
+    u.next = 0;
   }
 
-  function carronade(tower) {
-    var k = LOOK.carronade;
-    return landBattery(tower, function (B, top, level) {
-      roundShotPile(B, -0.24, -0.2, level + 2, 0.03);
-      B.cyl(mat(COL.timber), -0.24, top, 0.22, 0.045, 0.08, 8, 0.85);
-      if (level >= 2) B.cyl(mat(COL.timber), -0.15, top, 0.27, 0.04, 0.07, 8, 0.85);
-      var bore = k.bore * (level === 3 ? 1.1 : level === 2 ? 1.05 : 1);
-      var two = level === 3;
-      var zs = two ? [-0.11, 0.11] : [0];
-      var gun = gunGroup(function (CB) {
-        zs.forEach(function (z) {
-          CB.box(mat(COL.timberDark), 0, 0.025, z, 0.34, 0.05, 0.13);
-          CB.box(mat(COL.timber), -0.02, 0.07, z, 0.26, 0.04, 0.1);
-          CB.box(mat(COL.timber), 0.03, 0.1, z, 0.13, 0.05, 0.075);
-        });
-        CB.cyl(metal(COL.iron), 0.14, 0, 0, 0.025, 0.06, 6);
-      }, zs.map(function (z) {
-        return { geo: barrelGeo(k.len, bore, true), mat: metal(level === 3 ? 0x2d2b28 : COL.iron), y: 0.15, z: z, elev: 0.03, mouth: k.len * 0.68 };
-      }));
-      gun.userData.recoil = 0.07;
-      return { gun: gun };
-    });
-  }
+  // ---------------- Fireship dock ----------------
 
-  function chainshotBattery(tower) {
-    var k = LOOK.chainshot;
-    return landBattery(tower, function (B, top, level) {
-      for (var i = 0; i < level + 1; i++) chainShot(B, -0.24 + i * 0.05, top + 0.025, 0.22 - i * 0.03, 0.6 + i);
-      // A coil of rope and a mast-like post wrapped with chain.
-      B.cyl(mat(COL.rope), -0.22, top, -0.22, 0.06, 0.03, 10);
-      B.cyl(mat(COL.rope), -0.22, top + 0.03, -0.22, 0.05, 0.025, 10);
-      if (level >= 2) {
-        B.cyl(mat(COL.timberDark), -0.28, top, 0.0, 0.02, 0.28, 6);
-        for (var c = 0; c < 4; c++) B.cyl(metal(COL.iron), -0.28, top + 0.08 + c * 0.04, 0, 0.026, 0.012, 6);
+  // How high the water lies below the works; set from the tile's height in update.
+  function dockGeometry(level) {
+    return once("dock" + level, function () {
+      var kit = new Kit(level * 11), flags = [], stone = level > 1, i, z;
+      kit.vary = 0.12;
+      if (stone) { // a quay of dressed stone
+        prism(kit, [[0.36, -0.44], [0.36, 0.44], [-0.44, 0.44], [-0.44, -0.44]], -0.06, 0.066, STONE_DARK, level === 3 ? 0xc9bfa8 : 0xb8ad97, KIND.plain);
+        stoneWall(kit, [[0.36, -0.44], [0.36, 0.44], [-0.44, 0.44], [-0.44, -0.44]], -0.05, 0.11, 1, 0.15, 0.07, STONE);
+        if (level === 3) for (i = 0; i < 6; i++) kit.box(STONE_LIGHT, 0.36, 0.076, -0.37 + i * 0.148, 0.09, 0.03, 0.14);
+      } else {
+        kit.box(EARTH, -0.06, 0.0, 0, 0.78, 0.05, 0.84);
+        for (i = 0; i < 10; i++) kit.box(BOARD, -0.06, 0.036, -0.375 + i * 0.083, 0.78, 0.024, 0.077);
       }
-      var two = level === 3;
-      var zs = two ? [-0.06, 0.06] : [0];
-      var gun = gunGroup(function (CB) { truckCarriage(CB, 0.26, two ? 0.24 : 0.13, 0.1, 0.04); }, zs.map(function (z) {
-        return { geo: barrelGeo(k.len, k.bore), mat: metal(COL.iron), y: 0.12, z: z, mouth: k.len * 0.68 };
-      }));
-      gun.userData.recoil = 0.06;
-      return { gun: gun };
-    });
-  }
-
-  function longgun(tower) {
-    var k = LOOK.longgun;
-    return landBattery(tower, function (B, top, level) {
-      roundShotPile(B, -0.25, 0.2, 3 + level, 0.028);
-      // Powder store: a little stone hut with a slate roof.
-      B.box(mat(level >= 2 ? COL.stone : COL.timber), -0.25, top + 0.07, -0.2, 0.14, 0.14, 0.12);
-      B.add(roofGeo(), mat(COL.slate), [-0.25, top + 0.14, -0.2], [0.16, 0.07, 0.14]);
-      B.box(mat(COL.timberDark), -0.178, top + 0.05, -0.2, 0.005, 0.09, 0.05);
-      var len = k.len * (level === 3 ? 1.12 : level === 2 ? 1.06 : 1);
-      var gun = gunGroup(function (CB) {
-        garrisonCarriage(CB, 0.32, 0.15);
-        if (level === 3) CB.box(metal(COL.brass), -0.02, 0.135, 0, 0.06, 0.012, 0.17);
-      }, [{ geo: barrelGeo(len, k.bore), mat: level === 3 ? metal(0x5a4a2a) : metal(COL.iron), y: 0.14, mouth: len * 0.68 }]);
-      // A brass muzzle ring and reinforce at level 3.
-      if (level === 3) {
-        var ring = new THREE.Mesh(geo("lgring", function () {
-          var g = new THREE.CylinderGeometry(k.bore * 0.9, k.bore * 0.9, 0.03, 10); g.rotateZ(Math.PI / 2); return g;
-        }), metal(COL.brass));
-        ring.position.set(len * 0.62, 0, 0);
-        gun.userData.barrels[0].add(ring);
+      // The pier, running out over the water on piles: planks, stringers, cross braces.
+      var w = level === 3 ? 0.62 : level === 2 ? 0.44 : 0.32, py = stone ? 0.07 : 0.045, N = 7;
+      for (i = 0; i < N; i++) kit.box(i % 3 ? BOARD : 0xa97b48, 0.3 + i * 0.042, py, 0, 0.038, 0.018, w * (0.96 + 0.06 * K.rand(i, 4)));
+      [-1, 1].forEach(function (s) {
+        kit.box(TIMBER_DARK, 0.42, py - 0.02, s * w * 0.4, 0.28, 0.024, 0.026);
+        [0.42, 0.565].forEach(function (x, j) { kit.cyl(TIMBER_DARK, x, -0.62, s * w * 0.5, 0.024, 0.62 + py + 0.07, 7, 0.9); kit.cyl(0xe6dcc4, x, py + 0.062, s * w * 0.5, 0.0245, 0.012, 7); });
+        kit.spar(TIMBER_DARK, [0.565, -0.2, s * w * 0.48], [0.42, py - 0.03, s * w * 0.48], 0.012, 0.012, 5);
+        kit.spar(ROPE, [0.42, py + 0.05, s * w * 0.5], [0.49, py + 0.02, s * w * 0.5], 0.006, 0.006, 4); kit.spar(ROPE, [0.49, py + 0.02, s * w * 0.5], [0.565, py + 0.05, s * w * 0.5], 0.006, 0.006, 4);
+        lamp(kit, 0.565, py + 0.07, s * w * 0.5, 1.1);
+      });
+      if (level === 3) kit.cyl(TIMBER_DARK, 0.565, -0.62, 0, 0.024, 0.62 + py + 0.05, 7);
+      var top = stone ? 0.066 : 0.048;
+      // The yard: pitch shed, barrels, timber, and more of everything as it grows.
+      var sw = level === 3 ? 0.46 : 0.34, sh = 0.17 + level * 0.025;
+      for (i = 0; i < 6; i++) kit.box(level === 3 ? 0x8d3a28 : TIMBER, -0.31, top + sh * (i + 0.5) / 6, 0.08, 0.21, sh / 6 * 0.93, sw);
+      kit.vary = 0;
+      kit.roof(level === 1 ? TAR : SLATE, -0.31, top + sh, 0.08, sw * 1.1, 0.13, 0.27, Math.PI / 2);
+      kit.box(0x1d140d, -0.203, top + 0.07, 0.08, 0.006, 0.14, 0.12); kit.tagged({ glow: 1 }, function () { this.box(0xffb050, -0.2, top + 0.06, 0.08, 0.004, 0.06, 0.06); });
+      for (i = 0; i < 3 + level * 2; i++) keg(kit, -0.13 + (i % 3) * 0.075 + (i > 5 ? 0.03 : 0), top + (i > 5 ? 0.068 : 0), -0.36 + Math.floor((i % 6) / 3) * 0.08, 0.031, 0x4a3018);
+      for (i = 0; i < 2 + level; i++) kit.spar(BOARD, [-0.12, top + 0.014 + Math.floor(i / 3) * 0.026, 0.33 + (i % 3) * 0.03], [0.2, top + 0.014 + Math.floor(i / 3) * 0.026, 0.33 + (i % 3) * 0.03], 0.014, 0.012, 6);
+      crate(kit, 0.12, top, -0.32, 0.07, 0.3); kit.cyl(ROPE, 0.2, top, 0.2, 0.045, 0.03, 10); kit.cyl(0x6e5a38, 0.2, top + 0.02, 0.2, 0.02, 0.012, 8);
+      kit.man(0.08, top, 0.06, 0.23, { coat: 0xe9e0ca, legs: 0x3f5a92, hat: RED, ry: 0.2, pose: "haul" });
+      if (level > 1) { // a timber crane swinging powder aboard
+        kit.spar(TIMBER_DARK, [0.24, top, -0.2], [0.24, top + 0.46, -0.2], 0.022, 0.016, 7); kit.spar(TIMBER, [0.24, top + 0.4, -0.2], [0.5, top + 0.5, -0.06], 0.014, 0.01, 6); kit.spar(TIMBER, [0.24, top + 0.2, -0.2], [0.37, top + 0.45, -0.13], 0.01, 0.01, 5);
+        kit.spar(ROPE, [0.5, top + 0.5, -0.06], [0.5, top + 0.24, -0.06], 0.004, 0.004, 4); keg(kit, 0.5, top + 0.17, -0.06, 0.028, RED);
+        kit.man(-0.04, top, -0.16, 0.23, { coat: 0x26407c, legs: WHITE, hat: 0x17181c, ry: 0.8 });
       }
-      gun.userData.recoil = 0.09;
-      return { gun: gun };
+      if (level === 3) { // an iron brazier for the slow match, and colours over the yard
+        kit.tagged({ kind: KIND.metal }, function () { this.cyl(IRON, 0.05, top, 0.24, 0.018, 0.07, 6); this.cyl(IRON, 0.05, top + 0.07, 0.24, 0.032, 0.05, 8, 1.35); }); kit.tagged({ glow: 1 }, function () { this.ball(0xffa040, 0.05, top + 0.12, 0.24, 0.034, 6, 0.6); });
+        kit.spar(TIMBER_DARK, [-0.4, top, -0.12], [-0.4, top + 0.68, -0.12], 0.013, 0.008, 6); kit.tagged({ kind: KIND.brass }, function () { this.ball(BRASS, -0.4, top + 0.68, -0.12, 0.018, 7); });
+        flags.push({ row: FLAG.command, at: [-0.4, top + 0.665, -0.12], w: 0.3, h: 0.19 });
+        kit.man(0.22, top, 0.34, 0.24, { coat: 0x26407c, legs: WHITE, hat: "bicorne", epaulettes: true, ry: -0.4 });
+      } else if (level === 2) { kit.spar(TIMBER_DARK, [-0.4, top, -0.12], [-0.4, top + 0.46, -0.12], 0.012, 0.008, 6); flags.push({ row: FLAG.pennant, at: [-0.4, top + 0.45, -0.12], w: 0.26, h: 0.05, taper: 0.75 }); }
+      return { solid: kit.merge(), flags: K.flagGeometry(flags), top: top };
     });
   }
 
-  // ---------- Fireship dock ----------
-
-  // A small fireship: tarred hull, one mast, a scorched sail. Built along +x.
-  function fireshipHull(B, s, burning) {
-    var hull = mat(burning ? COL.charred : COL.tar);
-    B.box(hull, -0.02 * s, 0.03 * s, 0, 0.3 * s, 0.07 * s, 0.11 * s);
-    B.add(coneGeo(4), hull, [0.16 * s, 0.03 * s, 0], [0.055 * s, 0.1 * s, 0.07 * s], [0, 0, -Math.PI / 2, "ZXY"]);
-    B.box(mat(COL.plank), -0.02 * s, 0.068 * s, 0, 0.28 * s, 0.006 * s, 0.09 * s);
-    B.cyl(mat(COL.timberDark), 0.02 * s, 0.06 * s, 0, 0.008 * s, 0.32 * s, 5, 0.6);
-    B.box(mat(COL.timberDark), 0.02 * s, 0.32 * s, 0, 0.008 * s, 0.008 * s, 0.2 * s);
-    if (!burning) B.box(mat(COL.canvas), 0.025 * s, 0.21 * s, 0, 0.005 * s, 0.2 * s, 0.18 * s);
-    // Barrels of pitch and brushwood heaped on deck.
-    for (var i = 0; i < 3; i++) B.cyl(mat(0x5a3a1c), (-0.1 + i * 0.05) * s, 0.07 * s, (i % 2 ? 0.02 : -0.02) * s, 0.018 * s, 0.035 * s, 6);
+  var HULK = { len: 0.36, beam: 0.14, sail: 0xcdbb94 };
+  function hulk(set) { // a fireship's hull, rig and stores
+    var p = EE.hulls3d.parts("fireship", "", HULK), g = new THREE.Group();
+    add(g, p.solid, set.paint); add(g, p.sails, set.sail); g.add(new THREE.LineSegments(p.rope, set.rope));
+    return g;
   }
 
   function dock(tower) {
-    var level = tower.level || 1;
-    var root = new THREE.Group();
-    var g = new THREE.Group();
-    g.rotation.y = -(tower.heading || 0); // +x faces the channel
-    root.add(g);
-    var B = new Builder();
-    var stone = level >= 2;
-    // Quay: timber at level 1, a dressed stone quay later.
-    B.box(mat(stone ? COL.stone : COL.plank), -0.08, 0.03, 0, 0.74, 0.06, 0.84);
-    if (stone) {
-      B.box(mat(COL.stoneLight), 0.29, 0.065, 0, 0.06, 0.03, 0.86);
-      B.box(mat(COL.stoneDark), -0.08, 0.005, 0, 0.78, 0.01, 0.88);
-    } else {
-      for (var p = 0; p < 5; p++) B.cyl(mat(COL.timberDark), 0.27, -0.2, -0.38 + p * 0.19, 0.025, 0.3, 6);
-    }
-    // Slipways run from the quay edge down over the water's edge.
-    var slips = level === 3 ? [-0.19, 0.19] : [0];
-    var SLOPE = -0.5, sx0 = 0.3;
-    slips.forEach(function (z) {
-      for (var i = 0; i < 6; i++) {
-        var x = sx0 + i * 0.075;
-        B.box(mat(COL.timberDark), x, 0.03 - (x - sx0) * 0.55, z, 0.055, 0.02, 0.2, 0, 0, SLOPE);
-      }
-      [-0.085, 0.085].forEach(function (o) {
-        B.box(mat(COL.timber), sx0 + 0.2, 0.05 - 0.2 * 0.55, z + o, 0.5, 0.025, 0.025, 0, 0, SLOPE);
-        B.cyl(mat(COL.timberDark), sx0 + 0.36, -0.4, z + o, 0.018, 0.3, 6);
-      });
-    });
-    // Shed for pitch and brushwood at the back, roof tarred black.
-    B.box(mat(COL.timber), -0.33, 0.06 + 0.1, 0, 0.18, 0.2, 0.38);
-    B.add(roofGeo(), mat(COL.tar), [-0.33, 0.26, 0], [0.42, 0.12, 0.22], [0, Math.PI / 2, 0]);
-    B.box(mat(COL.black), -0.235, 0.13, 0, 0.005, 0.12, 0.09);
-    // Tar barrels, more each level.
-    for (var b = 0; b < 2 + level * 2; b++) {
-      var bx = -0.2 + (b % 3) * 0.07, bz = (b < 3 ? -0.34 : 0.34) + (b % 2) * 0.02 * (b < 3 ? 1 : -1);
-      B.cyl(mat(0x4a2f17), bx, 0.06, bz, 0.03, 0.065, 7, 0.9);
-      B.cyl(metal(COL.iron), bx, 0.09, bz, 0.032, 0.006, 7);
-    }
-    if (level >= 2) {
-      // A timber crane for hoisting powder aboard.
-      B.cyl(mat(COL.timberDark), 0.12, 0.06, -0.33, 0.025, 0.42, 6);
-      B.box(mat(COL.timberDark), 0.2, 0.46, -0.27, 0.22, 0.02, 0.02, -0.6);
-      B.box(mat(COL.rope), 0.29, 0.36, -0.21, 0.004, 0.2, 0.004);
-      B.box(mat(COL.timber), 0.29, 0.25, -0.21, 0.05, 0.04, 0.05);
-    }
-    if (level === 3) {
-      // An iron brazier that keeps the slow-match lit.
-      B.cyl(metal(COL.iron), -0.1, 0.06, -0.34, 0.035, 0.12, 6, 1.3);
-      var FB = new Builder();
-      root.userData.flag = flagOn(g, FB, "red", -0.42, 0.06, 0.38, 0.5, 0.18);
-      g.add(FB.build());
-    }
-    g.add(B.build());
-    if (level === 3) {
-      var fire = new THREE.Mesh(coneGeo(6), flame(0xff9a2a));
-      fire.position.set(-0.1, 0.24, -0.34); fire.scale.set(0.04, 0.09, 0.04);
-      g.add(fire);
-      root.userData.flames = [fire];
-    }
-    // The fireships being readied on the slips (shown as the dock reloads).
-    root.userData.boats = slips.map(function (z) {
-      var HB = new Builder();
-      fireshipHull(HB, 1.2, false);
-      var boat = HB.build();
-      boat.position.set(0.5, -0.04, z);
-      boat.rotation.z = SLOPE;
-      g.add(boat);
-      return boat;
-    });
-    root.userData.dock = true;
+    var level = tower.level || 1, D = dockGeometry(level), set = setFor("ally"), root = new THREE.Group(), g = new THREE.Group(), u = root.userData;
+    g.rotation.y = -(tower.heading || 0); root.add(g);
+    add(g, D.solid, set.paint); if (D.flags) add(g, D.flags, set.flag);
+    u.dock = g;
+    // Hulks fitting out alongside the pier head, one per launch.
+    u.boats = (level === 3 ? [-0.215, 0.215] : [level === 2 ? 0.05 : 0]).map(function (z) { var b = hulk(set); b.position.set(0.665, -0.14, z); b.rotation.y = -Math.PI / 2; g.add(b); return b; });
+    if (level === 3) { u.flames = [flame(0.05, D.top + 0.17, 0.24, 0.1)]; g.add(u.flames[0]); }
+    u.hoist = signalHoist(g, set, 0.3, D.top, 0.4, 0.6);
     return root;
   }
 
-  // ---------- Semaphore station ----------
+  var flameMat = {};
+  function flame(x, y, z, h, inner) {
+    var key = inner ? "in" : "out";
+    if (!flameMat[key]) { flameMat[key] = new THREE.MeshBasicMaterial({ color: inner ? 0xffd070 : 0xff7a20, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }); flameMat[key].userData.shared = true; }
+    var m = new THREE.Mesh(once("flame", function () { var c = new THREE.ConeGeometry(0.34, 1, 6); c.translate(0, 0.5, 0); c.userData.shared = true; return c; }), flameMat[key]);
+    m.position.set(x, y - h / 2, z); m.scale.setScalar(h); m.userData.h = h; m.userData.ph = x * 31 + z * 17 + (inner ? 1 : 0);
+    return m;
+  }
+  function flicker(list, time, k) { (list || []).forEach(function (f) { var h = f.userData.h * (k === undefined ? 1 : k), p = f.userData.ph; f.scale.set(h * (0.9 + 0.1 * Math.sin(time * 17 + p)), h * (0.85 + 0.22 * Math.sin(time * 13 + p) + 0.12 * Math.sin(time * 29 + p * 2)), h * (0.9 + 0.1 * Math.cos(time * 15 + p))); }); }
 
-  // An Admiralty shutter telegraph: a hut with a tall frame of six shutters
-  // that flick open and shut while it relays signals.
+  // ---------------- Semaphore station ----------------
+
+  function semaphoreGeometry(level) {
+    return once("semaphore" + level, function () {
+      var kit = new Kit(level * 5 + 2), flags = [], y, i, a, S = 0.3, H = level === 1 ? 0.52 : level === 2 ? 0.62 : 0.6;
+      if (level === 1) { prism(kit, PLAN.semaphore(0.05), -0.05, 0.028, EARTH, 0xb4955f, KIND.plain); y = 0.03; along(PLAN.semaphore(0.02), 0.14, 0, function (x, z, ry, L, k) { if (k % 2) kit.cyl(TIMBER, x, 0.02, z, 0.013, 0.1, 5); }); along(PLAN.semaphore(0.02), 0.28, 0, function (x, z, ry, L) { kit.box(BOARD, x, 0.1, z, L, 0.016, 0.012, ry); }); }
+      else y = fort(kit, "semaphore", level === 2 ? 2 : 3);
+      var deck = y + H;
+      if (level < 3) { // four raking legs, cross-braced, a hut below at level 2
+        [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(function (c, k, all) {
+          var foot = [c[0] * 0.22, y, c[1] * 0.22], head = [c[0] * 0.13, deck, c[1] * 0.13], n = all[(k + 1) % 4], f2 = [n[0] * 0.22, y, n[1] * 0.22], h2 = [n[0] * 0.13, deck, n[1] * 0.13];
+          kit.spar(level === 2 ? WHITE : TIMBER, foot, head, 0.02, 0.016, 6);
+          var m = function (A, B, t) { return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]; };
+          kit.spar(TIMBER_DARK, m(foot, head, 0.08), m(f2, h2, 0.52), 0.009, 0.009, 4); kit.spar(TIMBER_DARK, m(f2, h2, 0.08), m(foot, head, 0.52), 0.009, 0.009, 4); kit.spar(TIMBER_DARK, m(foot, head, 0.54), m(f2, h2, 0.54), 0.01, 0.01, 4); kit.spar(TIMBER_DARK, m(foot, head, 0.56), m(f2, h2, 0.94), 0.008, 0.008, 4);
+        });
+        if (level === 2) { kit.vary = 0.05; for (i = 0; i < 6; i++) kit.box(WHITE, 0, y + 0.02 + i * 0.034, 0, 0.27, 0.031, 0.27); kit.vary = 0; kit.box(NAVY, 0.138, y + 0.075, 0.05, 0.006, 0.14, 0.07); kit.tagged({ glow: 1 }, function () { this.box(0xd9b878, 0.138, y + 0.12, -0.06, 0.006, 0.06, 0.06); }); kit.roof(SLATE, 0, y + 0.215, 0, 0.33, 0.09, 0.33); }
+      } else { // a round tower of dressed stone, whitewashed above
+        prism(kit, round(0.16, 12), y, deck, WHITE, STONE_LIGHT, KIND.plain);
+        stoneWall(kit, round(0.17, 12), y, H * 0.42, 3, 0.09, 0.05, STONE); kit.vary = 0.04; stoneWall(kit, round(0.157, 12), y + H * 0.42, H * 0.52, 4, 0.1, 0.04, WHITE); kit.vary = 0;
+        for (i = 0; i < 12; i++) { a = i / 12 * 6.283; kit.box(NAVY, Math.cos(a) * 0.178, y + H * 0.44, Math.sin(a) * 0.178, 0.02, 0.025, 0.1, -a); }
+        kit.tagged({ glow: 1 }, function () { for (var w = 0; w < 5; w++) { var b = w * 1.257 + 0.3; this.box(0xd9b878, Math.cos(b) * 0.178, y + H * (w % 2 ? 0.68 : 0.24), Math.sin(b) * 0.178, 0.012, 0.075, 0.045, -b); } });
+        kit.box(TIMBER_DARK, 0.19, y + 0.065, 0, 0.012, 0.13, 0.075); kit.tagged({ kind: KIND.brass }, function () { this.ball(BRASS, 0.2, y + 0.065, 0.024, 0.007, 5); });
+      }
+      // The look-out platform: boards, rail, and a ladder up to it.
+      var r = level === 3 ? 0.235 : 0.19; for (i = 0; i < 7; i++) kit.box(i % 2 ? BOARD : 0xa97b48, 0, deck + 0.008, (i - 3) * r * 0.29, r * 2, 0.018, r * 0.27);
+      along([[r, -r], [r, r], [-r, r], [-r, -r]], 0.13, 0, function (x, z, ry, L) { kit.box(level === 1 ? TIMBER : WHITE, x, deck + 0.055, z, 0.012, 0.08, 0.012); kit.box(level === 1 ? TIMBER : WHITE, x, deck + 0.096, z, L, 0.012, 0.014, ry); });
+      if (level === 3) kit.tagged({ kind: KIND.brass }, function () { [[r, -r], [r, r], [-r, r], [-r, -r]].forEach(function (c) { kit.ball(BRASS, c[0], deck + 0.115, c[1], 0.017, 6); }); });
+      [-0.03, 0.03].forEach(function (d) { kit.spar(0xc9a268, [-0.31, y, d + 0.02], [-0.19, deck + 0.03, d + 0.02], 0.007, 0.007, 4); }); for (i = 1; i < 9; i++) { a = i / 9; kit.box(0xc9a268, -0.31 + 0.12 * a, y + (deck - y) * a, 0.02, 0.007, 0.007, 0.066); }
+      // The shutter frame above, and a yard for the flag hoists.
+      var fh = level === 1 ? 0.5 : level === 2 ? 0.56 : 0.6, sp = 0.15; [-1, 0, 1].forEach(function (s) { kit.box(level === 1 ? TIMBER_DARK : 0x1f2f5c, 0.05, deck + fh / 2, s * sp, 0.024, fh, s ? 0.026 : 0.014); });
+      for (i = 0; i < 4; i++) kit.box(level === 1 ? TIMBER_DARK : 0x1f2f5c, 0.05, deck + fh - i * (fh - 0.13) / 3, 0, 0.026, 0.018, sp * 2 + 0.04);
+      [-1, 1].forEach(function (s) { kit.spar(ROPE, [0.05, deck + fh, s * sp], [-r, deck + 0.05, s * r], 0.0045, 0.0045, 4); });
+      var mh = fh + 0.2 + level * 0.06, mx = -0.05; kit.spar(TIMBER_DARK, [mx, deck, 0], [mx, deck + mh, 0], 0.016, 0.009, 6); kit.spar(TIMBER_DARK, [mx, deck + mh * 0.86, -0.25], [mx, deck + mh * 0.86, 0.25], 0.009, 0.009, 5); kit.tagged({ kind: KIND.brass }, function () { this.ball(BRASS, mx, deck + mh, 0, 0.019, 7); });
+      flags.push(level === 3 ? { row: FLAG.command, at: [mx, deck + mh - 0.01, 0], w: 0.27, h: 0.17 } : { row: FLAG.pennant, at: [mx, deck + mh - 0.01, 0], w: 0.24, h: 0.045, taper: 0.75 });
+      for (i = 0; i < level * 2; i++) flags.push({ row: FLAG.signal + (i * 3 + level) % 4, at: [mx, deck + mh * 0.84 - Math.floor(i / 2) * 0.115, i % 2 ? 0.23 : -0.23], w: 0.15, h: 0.095 });
+      // The signalman, with a glass; a clerk joins him, then an officer.
+      kit.man(-0.11, deck + 0.017, 0.12, 0.2, { coat: 0x26407c, legs: WHITE, hat: 0x17181c, ry: 0.5, pose: "aim" }); kit.tagged({ kind: KIND.brass }, function () { this.spar(BRASS, [-0.08, deck + 0.15, 0.13], [-0.01, deck + 0.158, 0.165], 0.008, 0.011, 6); });
+      if (level > 1) kit.man(-0.11, deck + 0.017, -0.12, 0.2, { coat: 0xe9e0ca, legs: 0x3f5a92, hat: 0x17181c, ry: -0.1, pose: "haul" });
+      if (level > 2) kit.man(0.14, deck + 0.017, 0.17, 0.205, { coat: 0x26407c, legs: WHITE, hat: "bicorne", epaulettes: true, ry: 0.9 });
+      return { solid: kit.merge(), flags: K.flagGeometry(flags), deck: deck, fh: fh, sp: sp };
+    });
+  }
+
   function semaphore(tower) {
-    var level = tower.level || 1;
-    var root = new THREE.Group();
-    var g = new THREE.Group();
-    g.rotation.y = -(tower.heading || 0);
-    root.add(g);
-    var B = new Builder();
-    var top = base(B, level, {});
-    var hutMat = mat(level === 1 ? COL.timber : COL.white);
-    var hy = top;
-    if (level === 3) {
-      // A round stone signal tower with a gallery.
-      B.cyl(mat(COL.stone), 0, top, 0, 0.2, 0.36, 10, 0.92);
-      B.cyl(mat(COL.stoneLight), 0, top + 0.36, 0, 0.23, 0.03, 10);
-      for (var i = 0; i < 10; i++) {
-        var a = i / 10 * Math.PI * 2;
-        B.box(mat(COL.stoneLight), Math.cos(a) * 0.21, top + 0.41, Math.sin(a) * 0.21, 0.04, 0.05, 0.05, -a);
-      }
-      for (var w = 0; w < 3; w++) B.box(mat(COL.black), Math.cos(w * 2.1) * 0.19, top + 0.2, Math.sin(w * 2.1) * 0.19, 0.03, 0.06, 0.035, -w * 2.1);
-      hy = top + 0.39;
-    } else {
-      B.box(hutMat, -0.04, top + 0.12, 0, 0.36, 0.24, 0.26);
-      B.add(roofGeo(), mat(level === 1 ? COL.roof : COL.slate), [-0.04, top + 0.24, 0], [0.4, 0.12, 0.3]);
-      B.box(mat(COL.black), 0.141, top + 0.1, 0.06, 0.005, 0.07, 0.05);
-      B.box(mat(COL.timberDark), 0.141, top + 0.08, -0.06, 0.005, 0.12, 0.06);
-      B.box(mat(COL.stoneDark), -0.12, top + 0.3, 0.08, 0.05, 0.12, 0.05); // chimney
-      hy = top + 0.3;
-    }
-    // The frame: two posts, cross-bars, and six shutter boards in 2 x 3.
-    var H = level === 1 ? 0.78 : level === 2 ? 0.95 : 0.9;
-    var fx = level === 3 ? 0 : 0.02, sp = 0.13;
-    var post = mat(level === 3 ? COL.timberDark : COL.timberDark);
-    [-1, 1].forEach(function (s) { B.box(post, fx, hy + H / 2, s * sp, 0.03, H, 0.03); });
-    B.box(post, fx, hy + H - 0.01, 0, 0.03, 0.03, sp * 2 + 0.05);
-    B.box(post, fx, hy + H * 0.36, 0, 0.025, 0.025, sp * 2);
-    B.box(post, fx, hy + H * 0.62, 0, 0.025, 0.025, sp * 2);
-    // Stays to steady the frame.
-    [-1, 1].forEach(function (s) { B.box(mat(COL.rope), fx - 0.12, hy + H * 0.5, s * 0.2, 0.004, H * 1.05, 0.004, 0, 0, 0.28); });
-    if (level >= 2) B.add(sphereGeo(8), metal(COL.brass), [fx, hy + H + 0.03, 0], [0.03, 0.03, 0.03]);
-    g.add(B.build());
-    // Shutters: each turns on a horizontal axle across the frame.
-    var shutters = [];
-    var rows = 3, sh = (H * 0.62 - 0.06) / rows, top0 = hy + H - 0.05;
-    var smat = mat(COL.black), face = mat(COL.white);
-    for (var r = 0; r < rows; r++) {
-      [-1, 1].forEach(function (s) {
-        var sg = new THREE.Group();
-        sg.position.set(fx, top0 - (r + 0.5) * sh, s * sp / 2);
-        var SB = new Builder();
-        SB.box(smat, 0, 0, 0, 0.012, sh * 0.82, sp * 0.82);
-        SB.box(face, 0.007, 0, 0, 0.002, sh * 0.6, sp * 0.6);
-        sg.add(SB.build());
-        g.add(sg);
-        shutters.push(sg);
-      });
-    }
-    root.userData.shutters = shutters;
-    if (level >= 2) {
-      var FB = new Builder();
-      root.userData.flag = flagOn(g, FB, "union", fx, hy + H + 0.03, 0, 0.25, 0.16);
-      g.add(FB.build());
-    }
+    var level = tower.level || 1, S = semaphoreGeometry(level), set = setFor("support"), root = new THREE.Group(), g = new THREE.Group(), u = root.userData;
+    g.rotation.y = -(tower.heading || 0); root.add(g);
+    add(g, S.solid, set.paint); add(g, S.flags, set.flag);
+    // Six shutters, each turning on its own axle.
+    var ph = (S.fh - 0.13) / 3, plate = once("shutter" + level, function () { return kitted(1, function (k) { k.box(0x17181c, 0, 0, 0, 0.012, ph * 0.84, S.sp * 0.82); k.box(WHITE, 0.0075, 0, 0, 0.003, ph * 0.52, S.sp * 0.52); k.box(WHITE, -0.0075, 0, 0, 0.003, ph * 0.52, S.sp * 0.52); }); });
+    u.shutters = new THREE.InstancedMesh(plate, set.paint, 6); u.shutters.castShadow = true; u.shutters.frustumCulled = false; g.add(u.shutters);
+    u.turn = [0, 0, 0, 0, 0, 0]; u.at = [];
+    for (var i = 0; i < 6; i++) u.at.push([0.05, S.deck + S.fh - (Math.floor(i / 2) + 0.5) * ph, (i % 2 ? 0.5 : -0.5) * S.sp]);
+    poseShutters(u);
     return root;
   }
+  var sM = new THREE.Matrix4();
+  function poseShutters(u) { for (var i = 0; i < 6; i++) { sM.makeRotationZ(u.turn[i]); sM.setPosition(u.at[i][0], u.at[i][1], u.at[i][2]); u.shutters.setMatrixAt(i, sM); } u.shutters.instanceMatrix.needsUpdate = true; }
 
-  // ---------- HMS Victory ----------
-
-  // Half-width of her hull at position u along it (-1 stern .. 1 bow) and
-  // height v (0 keel .. 1 rail), as a share of the beam.
-  function hullHalf(u, v) {
-    var w = 1;
-    if (u > 0.25) w = Math.sqrt(Math.max(0, 1 - Math.pow((u - 0.25) / 0.78, 2)));
-    if (u < -0.7) w = 0.82 + 0.18 * (1 + u) / 0.3;
-    var tumble = v > 0.55 ? 1 - (v - 0.55) * 0.35 : 1;
-    var keel = v < 0.35 ? 0.45 + 0.55 * v / 0.35 : 1;
-    return Math.max(0.03, w * tumble * keel);
-  }
-
-  function victoryHull(len, beam, height) {
-    var g = new THREE.BoxGeometry(len, height, beam, 14, 12, 2).toNonIndexed();
-    var pos = g.attributes.position;
-    for (var i = 0; i < pos.count; i++) {
-      var x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      var u = x / (len / 2), v = (y + height / 2) / height;
-      var half = hullHalf(u, v);
-      z = Math.sign(z) * half * beam / 2;
-      // Sheer: the rail rises toward bow and stern; the stern castle stands tall.
-      if (v > 0.9) y += 0.02 * u * u + (u < -0.55 ? 0.06 : 0);
-      pos.setXYZ(i, x, y, z);
-    }
-    // Colour each triangle: copper below the waterline, black, and three
-    // ochre bands along the gun decks (the "Nelson chequer").
-    var colors = new Float32Array(pos.count * 3), c = new THREE.Color();
-    for (var t = 0; t < pos.count; t += 3) {
-      var cy = (pos.getY(t) + pos.getY(t + 1) + pos.getY(t + 2)) / 3;
-      var vv = (cy + height / 2) / height;
-      var band = (vv > 0.36 && vv < 0.45) || (vv > 0.53 && vv < 0.62) || (vv > 0.7 && vv < 0.79);
-      c.setHex(vv < 0.28 ? COL.copper : band ? COL.ochre : COL.hullBlack);
-      for (var k = 0; k < 3; k++) { colors[(t + k) * 3] = c.r; colors[(t + k) * 3 + 1] = c.g; colors[(t + k) * 3 + 2] = c.b; }
-    }
-    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    g.computeVertexNormals();
-    return g;
-  }
-
-  // A square sail bellied forward (+x), w across (z) and h tall.
-  function sailGeo(w, h, belly) {
-    var g = new THREE.PlaneGeometry(w, h, 4, 3);
-    g.rotateY(Math.PI / 2);
-    var p = g.attributes.position;
-    for (var i = 0; i < p.count; i++) {
-      var zz = p.getZ(i) / (w / 2), yy = p.getY(i) / (h / 2);
-      p.setX(i, belly * (1 - zz * zz) * (1 - 0.4 * yy * yy) * (0.6 + 0.4 * (1 - yy) / 2));
-    }
-    g.computeVertexNormals();
-    return g;
-  }
+  // ---------------- HMS Victory ----------------
 
   function victory(tower) {
-    var level = tower.level || 1;
-    var g = new THREE.Group();
-    var body = new THREE.Group();
-    g.add(body);
-    var len = 1.5, beam = 0.42, height = 0.34;
-    var hull = new THREE.Mesh(victoryHull(len, beam, height), mat(0xffffff, { vertexColors: true }));
-    hull.position.y = 0.02;
-    hull.castShadow = true; hull.receiveShadow = true;
-    body.add(hull);
-    var B = new Builder();
-    var y0 = 0.02 - height / 2;
-    // Gun ports: three decks a side on the ochre bands, lids open.
-    [[0.405, 13], [0.575, 14], [0.745, 13]].forEach(function (deck) {
-      for (var i = 0; i < deck[1]; i++) {
-        var u = -0.62 + i * (1.18 / (deck[1] - 1));
-        var x = u * len / 2, y = y0 + deck[0] * height;
-        var half = hullHalf(u, deck[0]) * beam / 2;
-        [-1, 1].forEach(function (s) {
-          B.box(mat(COL.black), x, y, s * (half + 0.002), 0.035, 0.03, 0.006);
-          B.box(metal(COL.iron), x, y, s * (half + 0.012), 0.012, 0.012, 0.03);
-        });
-      }
-    });
-    // Deck, bowsprit, stern gallery and figurehead.
-    B.box(mat(COL.plank), -0.02, 0.19, 0, len * 0.9, 0.01, beam * 0.72);
-    B.add(cylGeo(0.5, 6), mat(COL.timberDark), [len / 2 + 0.17, 0.16, 0], [0.018, 0.46, 0.018], [0, 0, -1.25]);
-    B.box(mat(COL.ochre), -len / 2 + 0.01, 0.17, 0, 0.03, 0.14, beam * 0.75);
-    B.box(mat(0x9ab8c8, { metalness: 0.3 }), -len / 2 - 0.005, 0.18, 0, 0.012, 0.03, beam * 0.6);
-    B.add(sphereGeo(6), mat(COL.ochre), [len / 2 + 0.02, 0.1, 0], [0.04, 0.05, 0.03]);
-    // Masts with tops and yards; sails added below.
-    var masts = [{ u: 0.4, h: 1.25 }, { u: 0.0, h: 1.42 }, { u: -0.42, h: 1.0 }];
-    var lines = [];
-    var deckY = 0.19;
-    masts.forEach(function (m, mi) {
-      var x = m.u * len / 2;
-      B.cyl(mat(COL.timberDark), x, deckY, 0, 0.022, m.h * 0.55, 6, 0.8);
-      B.cyl(mat(COL.timberDark), x, deckY + m.h * 0.53, 0, 0.015, m.h * 0.47, 6, 0.6);
-      B.box(mat(COL.timber), x, deckY + m.h * 0.52, 0, 0.08, 0.015, 0.12); // fighting top
-      [0.32, 0.62, 0.86].forEach(function (f, yi) {
-        var span = (0.62 - yi * 0.15) * (mi === 2 ? 0.8 : 1);
-        if (yi === 2 && level < 2) return;
-        B.add(cylGeo(0.7, 5), mat(COL.timberDark), [x + 0.01, deckY + m.h * f, 0], [0.008, span, 0.008], [Math.PI / 2, 0, 0]);
-      });
-      // Shrouds from the top down to the sides, stays fore and aft.
-      var topY = deckY + m.h * 0.52 + 0.02;
-      [-1, 1].forEach(function (s) {
-        for (var k = -1; k <= 1; k++) lines.push(x, topY, 0, x + k * 0.05, deckY + 0.01, s * beam * 0.45);
-      });
-      lines.push(x, deckY + m.h, 0, mi === 0 ? len / 2 + 0.3 : masts[mi - 1].u * len / 2, mi === 0 ? 0.33 : deckY + masts[mi - 1].h * 0.55, 0);
-    });
-    lines.push(len / 2 + 0.3, 0.33, 0, len / 2 - 0.1, deckY, 0);
-    body.add(B.build());
-    var rig = new THREE.BufferGeometry();
-    rig.setAttribute("position", new THREE.Float32BufferAttribute(lines, 3));
-    body.add(new THREE.LineSegments(rig, mat(COL.rope, { basic: true })));
-    // Sails: courses and topsails; topgallants from level 2.
-    var sailMat = mat(COL.canvas, { side: THREE.DoubleSide, flatShading: false });
-    var sails = [];
-    masts.forEach(function (m, mi) {
-      var x = m.u * len / 2, sc = mi === 2 ? 0.8 : 1;
-      [[0.32, 0.62, 0.56], [0.62, 0.86, 0.46], [0.86, 1.0, 0.34]].forEach(function (s, si) {
-        if (si === 2 && level < 2) return;
-        if (si === 0 && mi === 2) return; // no mizzen course
-        var h = (s[1] - s[0]) * m.h * 0.92, w = s[2] * sc;
-        var sail = new THREE.Mesh(sailGeo(w, h, 0.05), sailMat);
-        sail.position.set(x + 0.02, deckY + m.h * s[0] - h / 2 + 0.01 + (s[1] - s[0]) * m.h, 0);
-        sail.castShadow = true;
-        body.add(sail);
-        sails.push(sail);
-      });
-    });
-    if (level >= 2) { // jib
-      var jibGeo = new THREE.BufferGeometry();
-      jibGeo.setAttribute("position", new THREE.Float32BufferAttribute([len / 2 + 0.28, 0.34, 0, len / 2 + 0.02, deckY + 0.06, 0, masts[0].u * len / 2 + 0.12, deckY + masts[0].h * 0.45, 0], 3));
-      jibGeo.computeVertexNormals();
-      var jib = new THREE.Mesh(jibGeo, sailMat);
-      body.add(jib);
-    }
-    // Flags: the white ensign astern; at level 3 also a pennant and the
-    // admiral's flag, and lit stern lanterns.
-    var FB = new Builder();
-    var flags = [flagOn(body, FB, "ensign", -len / 2 - 0.06, 0.22, 0, 0.32, 0.22)];
-    if (level === 3) {
-      var mainTop = deckY + masts[1].h;
-      flags.push(flagOn(body, FB, "union", masts[1].u * len / 2, mainTop - 0.02, 0, 0.12, 0.16));
-      flags.push(flagOn(body, FB, "ensign", masts[0].u * len / 2, deckY + masts[0].h - 0.02, 0, 0.1, 0.14));
-      [-0.09, 0, 0.09].forEach(function (z) {
-        FB.add(sphereGeo(6), mat(0xffd27a, { emissive: 0xffa030, emissiveIntensity: 1.6 }), [-len / 2 - 0.03, 0.33, z], [0.022, 0.03, 0.022]);
-      });
-      FB.box(metal(COL.brass), -len / 2 + 0.02, 0.26, 0, 0.02, 0.025, beam * 0.8);
-    }
-    body.add(FB.build());
-    g.rotation.y = -(tower.heading || 0);
-    g.userData.body = body;
-    g.userData.ship = true;
-    g.userData.flags = flags;
-    g.userData.sails = sails;
-    return g;
-  }
-
-  // ---------- fireships at sea ----------
-
-  function fireshipModel() {
-    var root = new THREE.Group();
-    var body = new THREE.Group();
+    var level = tower.level || 1, set = setFor("victory"), p = EE.hulls3d.parts("victory", "", { level: level }), root = new THREE.Group(), body = new THREE.Group(), u = root.userData;
     root.add(body);
-    var B = new Builder();
-    fireshipHull(B, 1.25, true);
-    body.add(B.build());
-    // Flames: outer orange and inner yellow cones that flicker.
-    var flames = [];
-    [[-0.08, 0.12, 0.02, 0.07, 0.22], [0.03, 0.12, -0.01, 0.06, 0.3], [0.11, 0.1, 0.015, 0.05, 0.18]].forEach(function (f, i) {
-      var outer = new THREE.Mesh(coneGeo(6), flame(0xff5a0a));
-      outer.position.set(f[0], f[1] + f[4] / 2, f[2]); outer.scale.set(f[3], f[4], f[3]);
-      var inner = new THREE.Mesh(coneGeo(6), flame(0xffb030));
-      inner.position.set(f[0], f[1] + f[4] * 0.35, f[2]); inner.scale.set(f[3] * 0.5, f[4] * 0.6, f[3] * 0.5);
-      outer.userData.base = f[4]; inner.userData.base = f[4] * 0.6;
-      outer.userData.phase = i * 1.7; inner.userData.phase = i * 1.7 + 0.5;
-      body.add(outer); body.add(inner);
-      flames.push(outer, inner);
-    });
-    root.userData.body = body;
-    root.userData.flames = flames;
+    add(body, p.solid, set.paint); add(body, p.fine, set.paint, false);
+    var sails = add(body, p.sails, set.sail); sails.receiveShadow = false;
+    add(body, p.flags, set.flag, false); body.add(new THREE.LineSegments(p.rope, set.rope));
+    // Nelson's signal, strung from masthead to masthead.
+    var line = add(body, once("dress" + level, function () {
+      var tips = p.masts.map(function (m) { return [m.x, m.base + m.h]; }), pts = [[p.spec.hull.len * 0.5 + 0.22, 0.42]].concat(tips, [[-p.spec.hull.len * 0.5 - 0.02, 0.36]]), f = [], n = 0;
+      for (var s = 0; s < pts.length - 1; s++) for (var i = 1; i < 5; i++) { var t = i / 5, x = pts[s][0] + (pts[s + 1][0] - pts[s][0]) * t, y = pts[s][1] + (pts[s + 1][1] - pts[s][1]) * t - Math.sin(t * Math.PI) * 0.03; f.push({ row: FLAG.signal + (n++ * 3) % 4, at: [x, y, 0], w: 0.12, h: 0.1 }); }
+      return K.flagGeometry(f);
+    }), set.flag, false);
+    line.visible = false;
+    root.rotation.y = -(tower.heading || 0);
+    u.body = body; u.ship = true; u.dress = line; u.set = set; u.len = p.spec.hull.len;
+    set.D.uRipple.value.set(99, 99, u.len, 0.036);
     return root;
   }
 
-  function flicker(list, time) {
-    if (!list) return;
-    list.forEach(function (f) {
-      var p = f.userData.phase || 0, b = f.userData.base || f.scale.y;
-      if (f.userData.base === undefined) f.userData.base = b;
-      f.scale.y = b * (0.8 + 0.25 * Math.sin(time * 13 + p) + 0.12 * Math.sin(time * 29 + p * 2));
-    });
+  // ---------------- fireships at sea ----------------
+
+  var seaSets = [];
+  function fireshipModel() {
+    var root = new THREE.Group(), body = new THREE.Group(), set = seaSets.pop() || K.materials({ sail: HULK.sail, flags: "britain" }), u = root.userData;
+    var g = hulk(set); g.scale.setScalar(1.12); body.add(g); root.add(body);
+    set.D.uHurt.value = 0.5; set.D.uChar.value = 1; set.D.uSplit.value = 0; set.D.uSeed.value = seaSets.length * 3.1;
+    u.flames = [flame(-0.11, 0.13, 0.02, 0.2), flame(0.02, 0.15, -0.015, 0.28), flame(0.12, 0.12, 0.015, 0.17), flame(-0.11, 0.1, 0.02, 0.11, true), flame(0.02, 0.12, -0.015, 0.16, true), flame(0.12, 0.1, 0.015, 0.1, true)];
+    u.flames.forEach(function (f) { body.add(f); });
+    u.body = body; u.set = set; u.look = HULK;
+    return root;
   }
 
   function syncFireships(rd, state, dt, time) {
-    var fs = rd.fireships3d || (rd.fireships3d = { live: {}, dying: [] });
-    var seen = {};
+    var fs = rd.fireships3d || (rd.fireships3d = { live: {}, dying: [] }), seen = {};
     (state.fireships || []).forEach(function (f) {
       var obj = fs.live[f.id];
-      if (!obj) {
-        obj = fireshipModel();
-        fs.live[f.id] = obj;
-        rd.groups.towers.add(obj);
-      }
+      if (!obj) { obj = fs.live[f.id] = fireshipModel(); obj.userData.heading = f.angle; rd.groups.towers.add(obj); }
       seen[f.id] = true;
-      obj.position.set(f.x, 0, f.y);
-      obj.rotation.y = -f.angle;
-      var body = obj.userData.body;
+      var u = obj.userData, body = u.body;
+      u.heading = wrapAngle(u.heading + wrapAngle(f.angle - u.heading) * Math.min(1, dt * 7));
+      if (dt > 0 && u.lastX !== undefined) u.speed = Math.hypot(f.x - u.lastX, f.y - u.lastZ) / dt;
+      u.lastX = f.x; u.lastZ = f.y;
+      obj.position.set(f.x, 0, f.y); obj.rotation.y = -u.heading;
       body.position.y = EE.world3d.seaHeight(f.x, f.y, time);
-      body.rotation.x = Math.sin(time * 2.3 + f.id) * 0.06;
-      body.rotation.z = Math.sin(time * 1.7 + f.id) * 0.04;
-      flicker(obj.userData.flames, time);
+      body.rotation.x = Math.sin(time * 2.3 + f.id) * 0.07; body.rotation.z = Math.sin(time * 1.7 + f.id) * 0.045;
+      flicker(u.flames, time);
     });
-    Object.keys(fs.live).forEach(function (id) {
-      if (seen[id]) return;
-      var obj = fs.live[id];
-      delete fs.live[id];
-      obj.userData.age = 0;
-      fs.dying.push(obj);
-    });
-    // A fireship that rammed, was shot down or burnt out settles and sinks.
+    Object.keys(fs.live).forEach(function (id) { if (!seen[id]) { fs.live[id].userData.age = 0; fs.dying.push(fs.live[id]); delete fs.live[id]; } });
+    // One that rammed, was shot down or burnt out breaks up and goes under.
     fs.dying = fs.dying.filter(function (obj) {
-      obj.userData.age += dt;
-      var a = obj.userData.age;
-      obj.userData.body.position.y -= dt * 0.25;
-      obj.userData.body.rotation.z += dt * 0.6;
-      obj.userData.flames.forEach(function (f) { f.scale.multiplyScalar(Math.max(0, 1 - dt * 2)); });
-      if (a > 1.4) { removeObj(rd.groups.towers, obj); return false; }
-      return true;
+      var u = obj.userData, f = (u.age += dt) / 0.9;
+      u.set.D.uSplit.value = Math.min(0.8, f); u.body.position.y -= dt * 0.32 * Math.min(1, f * 2); flicker(u.flames, time, Math.max(0.001, 1 - f * 1.3));
+      if (f < 1) return true;
+      rd.groups.towers.remove(obj); seaSets.push(u.set);
+      return false;
     });
   }
 
-  function removeObj(group, obj) {
-    group.remove(obj);
-    obj.traverse(function (o) {
-      if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
-      if (o.material && !o.material.userData.shared) o.material.dispose();
-    });
-  }
+  // ---------------- registry, firing, update ----------------
 
-  // ---------- registry, update, ghost ----------
+  var MODELS = { marines: landBattery, carronade: landBattery, chainshot: landBattery, longgun: landBattery, fireship: dock, semaphore: semaphore, victory: victory };
+  function create(tower) { return (MODELS[tower.type] || landBattery)(tower); }
 
-  var MODELS = {
-    marines: marines, carronade: carronade, chainshot: chainshotBattery, longgun: longgun,
-    fireship: dock, semaphore: semaphore, victory: victory
-  };
+  function wrapAngle(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+  function ease(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
 
-  function create(tower) {
-    var build = MODELS[tower.type] || marines;
-    return build(tower);
-  }
-
-  function wrapAngle(a) {
-    while (a > Math.PI) a -= Math.PI * 2;
-    while (a < -Math.PI) a += Math.PI * 2;
-    return a;
-  }
-
-  function flutter(flag, time, seed) {
-    if (!flag) return;
-    flag.rotation.y = Math.sin(time * 3.1 + seed) * 0.25 - 0.2;
-    flag.rotation.x = Math.sin(time * 5.3 + seed) * 0.05;
-  }
-
-  function fired(u, tower) {
-    var f = u.lastCooldown !== undefined && tower.cooldown > u.lastCooldown + 0.05;
-    u.lastCooldown = tower.cooldown;
-    return f;
+  var at = new THREE.Vector3();
+  function fire(obj, e) {
+    var u = obj.userData;
+    if (u.ship) { var R = u.set.D.uRipple.value; if (e.side > 0) R.x = 0; else R.y = 0; u.kick = 1; u.kickSide = e.side; return null; }
+    if (!u.gun) return null;
+    u.aim = e.angle; u.gun.rotation.y = -e.angle; // she fires where she points
+    obj.updateMatrixWorld(true);
+    if (u.men.length) {
+      var man = u.men[u.next++ % u.men.length];
+      man.userData.since = 0;
+      return man.localToWorld(at.set(0.25, 0.18, 0.02));
+    }
+    u.since = 0;
+    return u.muzzle.getWorldPosition(at);
   }
 
   function update(obj, tower, dt, time) {
-    var u = obj.userData;
+    var u = obj.userData, on = G.uSignal.value.y;
+    if (u.hoist) { u.hoist.visible = on > 0.02; if (u.hoist.visible) u.hoist.position.y = (u.top || 0.06) - (1 - ease(on)) * u.hoist.userData.high; }
     if (u.ship) {
       // HMS Victory rides the swell and heels from her own broadside.
-      if (fired(u, tower)) u.kick = 1;
-      u.kick = Math.max(0, (u.kick || 0) - dt * 1.5);
-      u.body.position.y = EE.world3d.seaHeight(tower.x, tower.y, time) - 0.02;
-      u.body.rotation.x = Math.sin(time * 1.1 + tower.id) * 0.03 + Math.sin(u.kick * Math.PI) * 0.035;
+      var R = u.set.D.uRipple.value; R.x = Math.min(99, R.x + dt); R.y = Math.min(99, R.y + dt);
+      u.kick = Math.max(0, (u.kick || 0) - dt * 1.3);
+      u.body.position.y = EE.world3d.seaHeight(tower.x, tower.y, time) - 0.012;
+      u.body.rotation.x = Math.sin(time * 1.1 + tower.id) * 0.028 - Math.sin(Math.pow(u.kick, 0.7) * Math.PI) * 0.04 * (u.kickSide || 1);
       u.body.rotation.z = Math.sin(time * 0.8 + tower.id * 2) * 0.012;
-      (u.flags || []).forEach(function (f, i) { flutter(f, time, i + tower.id); });
+      u.dress.visible = on > 0.02; if (u.dress.visible) { u.dress.position.y = -(1 - ease(on)) * 0.9; u.dress.scale.y = 0.2 + 0.8 * ease(on); }
       return;
     }
-    flutter(u.flag, time, tower.id);
-    flicker(u.flames, time);
-    if (u.shutters) {
-      // Shutters flick to a new pattern every half second while it relays.
-      var step = Math.floor(time * 2 + tower.id * 0.37);
-      u.shutters.forEach(function (s, i) {
-        var open = ((step * 2654435761 + i * 40503) >>> 7) % 3 !== 0;
-        var want = open ? Math.PI / 2 : 0;
-        s.rotation.z += (want - s.rotation.z) * Math.min(1, dt * 14);
-      });
+    if (u.flames) flicker(u.flames, time);
+    if (u.shutters) { // new letters every half second as it relays
+      var step = Math.floor(time * 2 + tower.id * 0.37), moved = false;
+      for (var i = 0; i < 6; i++) {
+        var want = ((step * 2654435761 + i * 40503) >>> 7) % 3 !== 0 ? Math.PI / 2 : 0, d = want - u.turn[i];
+        if (Math.abs(d) > 0.002) { u.turn[i] += d * Math.min(1, dt * 14); moved = true; }
+      }
+      if (moved) poseShutters(u);
       return;
     }
-    if (u.dock) {
-      // A fresh fireship slides into place on each slip as the dock reloads.
-      var ready = tower.reload ? 1 - Math.min(1, tower.cooldown / tower.reload) : 1;
+    if (u.dock) { // the next hulk is warped alongside as the dock reloads
+      var ready = tower.reload ? 1 - Math.min(1, tower.cooldown / tower.reload) : 1, drop = obj.position.y > 0.01 ? obj.position.y : 0.14, sea = EE.world3d && EE.world3d.env && EE.world3d.env() ? EE.world3d.seaHeight(tower.x, tower.y, time) : 0;
       u.boats.forEach(function (b, i) {
-        var r = Math.max(0, Math.min(1, ready * 1.25 - i * 0.1));
-        b.visible = r > 0.05;
-        b.scale.setScalar(0.4 + 0.6 * r);
-        // Slides down the slip as it is readied.
-        b.position.x = 0.38 + 0.12 * r;
-        b.position.y = 0.03 - (b.position.x - 0.3) * 0.55 + 0.02;
+        var r = ease((ready * 1.2 - 0.25 - i * 0.12) / 0.6);
+        b.visible = r > 0.02; b.scale.setScalar(0.35 + 0.65 * r);
+        b.position.y = -drop + sea + Math.sin(time * 1.9 + i * 2) * 0.006 - (1 - r) * 0.06; b.rotation.x = Math.sin(time * 1.5 + i) * 0.05;
       });
       return;
     }
@@ -978,32 +599,56 @@
     if (u.aim === undefined) u.aim = tower.angle;
     u.aim = wrapAngle(u.aim + wrapAngle(tower.angle - u.aim) * Math.min(1, dt * 10));
     u.gun.rotation.y = -u.aim;
-    // Recoil: kick back when the reload restarts, then run out again.
-    if (fired(u, tower)) u.kick = 1;
-    u.kick = Math.max(0, (u.kick || 0) - dt * 3);
-    var back = (u.gun.userData.recoil || 0.06) * Math.pow(u.kick, 0.6);
-    (u.barrels || []).forEach(function (b) { b.position.x = b.userData.restX - back; });
+    if (u.men.length) { // each man fires, loads, and levels again
+      var cycle = Math.max(0.6, (tower.reload || 0.6) * u.men.length);
+      u.men.forEach(function (m) {
+        var q = m.userData; q.since += dt;
+        var loading = q.since > 0.22 && q.since < cycle * 0.72;
+        q.aim.visible = !loading; q.load.visible = loading;
+        m.position.x = q.x - (q.since < 0.2 ? 0.028 * (1 - q.since / 0.2) : 0);
+        m.position.y = loading ? Math.abs(Math.sin(q.since * 9)) * 0.006 : Math.sin(time * 1.6 + q.k * 9) * 0.0015;
+        m.rotation.z = q.since < 0.2 ? 0.1 * (1 - q.since / 0.2) : 0;
+      });
+      return;
+    }
+    // The gun leaps back, then is run out again; the rammer steps up in between.
+    u.since += dt;
+    var T = Math.min(1.15, (tower.reload || 1) * 0.72), s = u.since, back = s < 0.055 ? s / 0.055 : 1 - ease((s - 0.13) / (T - 0.13));
+    u.kickPart.position.x = -u.recoil * Math.max(0, back); u.kickPart.rotation.z = s < 0.3 ? 0.05 * Math.sin(s / 0.3 * Math.PI) : 0;
+    var ram = s < T ? Math.sin(ease((s - 0.16) / (T - 0.16)) * Math.PI) : 0;
+    u.rammer.position.x = 0.04 + ram * 0.1 - (s < 0.12 ? 0.02 : 0) + (ram > 0.5 ? Math.sin(s * 22) * 0.018 : 0);
+    u.muzzle.updateMatrix();
+  }
+
+  // The England Expects signal, on the batteries it quickens: gold light runs
+  // out from the signal mast across them, their brass keeps a gleam while it
+  // flies, and every flag streams harder.
+  function frame(rd, state, dt, time) {
+    var S = G.uSignal.value, active = !!(state.signal && state.signal.active > 0), sg = rd.signalFx || (rd.signalFx = { run: 9 });
+    if (active && !sg.on) { sg.run = 0; sg.from = rd.signalSpot ? rd.signalSpot.c + 0.5 : rd.map.cols; }
+    sg.on = active; sg.run += dt;
+    var far = rd.map.cols + 3, f = sg.run / 1.5;
+    S.x = (sg.from || 0) - f * far; S.z = f < 1 ? 1 : 0; // from the mast (on the right of the map) out to the far shore
+    S.y += ((active ? 1 : 0) - S.y) * Math.min(1, dt * (active ? 2.2 : 3));
+    if (!active && S.y < 0.01) S.y = 0;
+    G.uGust.value = 1 + 0.6 * S.y;
   }
 
   // A see-through model for the build preview.
   function ghost(type, heading) {
     var obj = create({ type: type, level: 1, angle: heading || 0, heading: heading || 0, id: 0, cooldown: 0, reload: 1 });
     obj.traverse(function (o) {
-      if (!o.isMesh && !o.isLineSegments) return;
-      o.material = o.material.clone();
-      o.material.userData.shared = false;
+      if (!o.material) return;
+      o.material = o.material.clone(); o.material.userData = {};
       o.material.transparent = true; o.material.opacity = 0.55; o.material.depthWrite = false;
       o.castShadow = false;
-      if (o.geometry && o.geometry.userData.shared) {
-        // overlay3d disposes the ghost's geometry; give it its own copy.
-        o.geometry = o.geometry.clone();
-        o.geometry.userData.shared = false;
-      }
+      // overlay3d disposes the ghost's geometry; give it its own copy.
+      if (o.geometry && o.geometry.userData.shared) { o.geometry = o.geometry.clone(); o.geometry.userData = {}; }
     });
     obj.userData.facesChannel = type !== "victory";
     return obj;
   }
 
-  var api = { MODELS: MODELS, LOOK: LOOK, create: create, update: update, ghost: ghost, syncFireships: syncFireships, fireshipModel: fireshipModel };
+  var api = { MODELS: MODELS, create: create, update: update, fire: fire, frame: frame, ghost: ghost, syncFireships: syncFireships, fireshipModel: fireshipModel };
   (window.EE = window.EE || {}).towers3d = api;
 })();
