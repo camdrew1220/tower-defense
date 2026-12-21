@@ -40,7 +40,7 @@
     ],
     copenhagen: [
       { at: 0, refl: 0.06, sky: 0xa7b1ba, sun: 0xdfe8f0, sunI: 1.2, sunDir: [0.4, 0.8, 0.5], amb: 0xc8d2dc, ground: 0x505a5a, ambI: 1.0,
-        shallow: 0x7a9e9a, deep: 0x46687a, channel: 0x355467, foam: 0xf0f4f4, fogN: 0.55, fogF: 1.75, night: 0, mist: 1 },
+        shallow: 0x7a9e9a, deep: 0x46687a, channel: 0x355467, foam: 0xf0f4f4, fogN: 0.85, fogF: 2.4, night: 0, mist: 0.7 },
       { at: 1, refl: 0.05, sky: 0xbac7d2, sun: 0xf2f5f8, sunI: 2.0, sunDir: [0.45, 0.85, 0.45], amb: 0xd2dce6, ground: 0x505a5a, ambI: 0.85,
         shallow: 0x74a6a2, deep: 0x3e6a80, channel: 0x2e5168, foam: 0xf4f8f8, fogN: 1.3, fogF: 3.0, night: 0, mist: 0.2 }
     ],
@@ -643,16 +643,31 @@
 
   // Copenhagen's mist: soft sheets drifting low over the water.
   function buildMist(rd) {
-    var cv = document.createElement("canvas");
-    cv.width = cv.height = 128;
-    var g = cv.getContext("2d");
+    // The puffs are computed here, not drawn on a canvas: Safari dithers canvas
+    // gradients per colour channel, and at the faint edges of the puffs that
+    // noise un-premultiplies into rainbow speckles. Colour is pure white; only
+    // alpha varies (radial puffs laid over each other as "source-over" would).
+    var W = 128, data = new Uint8Array(W * W * 4), alpha = new Float32Array(W * W);
     for (var i = 0; i < 26; i++) {
       var x = 44 + hash(i, 3) * 40, y = 44 + hash(3, i) * 40, rr = 12 + hash(i, i) * 18;
-      var grad = g.createRadialGradient(x, y, 0, x, y, rr);
-      grad.addColorStop(0, "rgba(255,255,255,0.22)"); grad.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+      for (var py = Math.max(0, Math.floor(y - rr)); py < Math.min(W, Math.ceil(y + rr)); py++) {
+        for (var px = Math.max(0, Math.floor(x - rr)); px < Math.min(W, Math.ceil(x + rr)); px++) {
+          var d = Math.sqrt((px + 0.5 - x) * (px + 0.5 - x) + (py + 0.5 - y) * (py + 0.5 - y)) / rr;
+          if (d >= 1) continue;
+          var a = 0.22 * (1 - d), j = py * W + px;
+          alpha[j] = a + alpha[j] * (1 - a);
+        }
+      }
     }
-    var tex = new THREE.CanvasTexture(cv);
+    for (var q = 0; q < W * W; q++) {
+      data[q * 4] = data[q * 4 + 1] = data[q * 4 + 2] = 255;
+      data[q * 4 + 3] = Math.round(alpha[q] * 255);
+    }
+    var tex = new THREE.DataTexture(data, W, W, THREE.RGBAFormat);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.needsUpdate = true;
     oldTextures.push(tex);
     var map = rd.map, sheets = [];
     var n = rd.quality === "high" ? 14 : 8;
