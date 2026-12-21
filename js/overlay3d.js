@@ -27,7 +27,7 @@
     layer.hidden = false;
     rd.ov = {
       layer: layer, bars: {}, texts: [], banner: null, bannerUntil: 0, signalEl: null,
-      sitesKey: "", sites: null, hover: null, ring: null, ghost: null, ghostKey: "", raider: null,
+      sitesKey: "", sites: null, hover: null, ring: null, ghost: null, ghostKey: "",
       links: null, linksKey: "", mast: null
     };
     buildMarkers(rd);
@@ -57,17 +57,6 @@
     ring.userData.edge = edge; ring.userData.fill = fill;
     g.add(ring);
     ov.ring = ring;
-
-    // Raider shortcut, dashed.
-    var pts = rd.map.raiderPath ? rd.map.raiderPath.points : null;
-    if (pts && pts.length > 1) {
-      var lineGeo = new THREE.BufferGeometry().setFromPoints(pts.map(function (p) { return new THREE.Vector3(p.x, 0.09, p.y); }));
-      var line = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ color: 0xaa3223, dashSize: 0.25, gapSize: 0.3, transparent: true, opacity: 0.7 }));
-      line.computeLineDistances();
-      line.visible = false;
-      g.add(line);
-      ov.raider = line;
-    }
   }
 
   // Outlines on every free tile where the picked battery may go.
@@ -403,7 +392,6 @@
       else ov.ring.visible = false;
     }
     updateGhost(rd, state, view, h, ok);
-    if (ov.raider) ov.raider.visible = state.enemies.some(function (e) { return e.raider; });
 
     updateLinks(rd, state, view, time);
     updateMast(rd, state, dt, time);
