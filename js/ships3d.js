@@ -711,7 +711,7 @@
     return a;
   }
 
-  function seaH(x, z, time) {
+  function seaAt(x, z, time) {
     var w = root.EE && root.EE.world3d;
     return w && w.seaHeight ? w.seaHeight(x, z, time) : 0;
   }
@@ -728,6 +728,7 @@
     var fx = Math.cos(u.heading), fz = Math.sin(u.heading), sx = -fz, sz = fx;
     var hl = k.len * SCALE * 0.45, hb = k.beam * SCALE * 0.6;
     var x = enemy.x, z = enemy.y, seed = u.seed * 1.7;
+    var seaH = u.seaFn || seaAt; // the title scene has its own sea
     var hBow = seaH(x + fx * hl, z + fz * hl, time), hStern = seaH(x - fx * hl, z - fz * hl, time);
     var hS = seaH(x + sx * hb, z + sz * hb, time), hP = seaH(x - sx * hb, z - sz * hb, time);
     var small = 1.4 - Math.min(1, k.len); // small boats toss more
@@ -801,10 +802,10 @@
     var body = u.body, depth = (k.mastH || 0.3) + 0.3;
     body.rotation.x = pose.roll;
     body.rotation.z = pose.pitch;
-    body.position.y = pose.y * depth + seaH(obj.position.x, obj.position.z, time) / SCALE * Math.max(0, 1 - t);
+    body.position.y = pose.y * depth + seaAt(obj.position.x, obj.position.z, time) / SCALE * Math.max(0, 1 - t);
     body.visible = !pose.hidden;
     if (u.glow) u.glow.visible = false;
-    var seaY = seaH(obj.position.x, obj.position.z, time) / SCALE;
+    var seaY = seaAt(obj.position.x, obj.position.z, time) / SCALE;
     u.wreck.bits.forEach(function (m) {
       var age = t - m.userData.delay;
       if (age < 0) return;
@@ -886,7 +887,7 @@
       p.vx *= 1 - dt * 0.8; p.vz *= 1 - dt * 0.8;
       var f = p.age / p.life, size = p.size + p.grow * f;
       var a = p.s * dim * (1 - f) * Math.min(1, p.age * 8);
-      wM.compose(wP.set(p.x, seaH(p.x, p.z, time) + 0.012, p.z), wQ, wS.set(size, 1, size));
+      wM.compose(wP.set(p.x, seaAt(p.x, p.z, time) + 0.012, p.z), wQ, wS.set(size, 1, size));
       mesh.setMatrixAt(n, wM);
       mesh.setColorAt(n, wC.setRGB(a, a, a));
       n++;
