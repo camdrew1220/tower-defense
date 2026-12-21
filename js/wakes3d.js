@@ -19,10 +19,10 @@
   // life: seconds until the foam fades; open: how fast the V spreads (tiles a
   // second); power: how white.
   var WAKE = {
-    longboat: { life: 1.0, open: 0.09, power: 0.55 }, gunboat: { life: 1.5, open: 0.13, power: 0.75 },
-    cutter: { life: 1.9, open: 0.17, power: 1.0 }, raider: { life: 1.7, open: 0.15, power: 0.9 },
-    liner: { life: 2.9, open: 0.13, power: 0.95 }, flagship: { life: 4.0, open: 0.12, power: 1.0 },
-    fireship: { life: 1.2, open: 0.12, power: 0.75 }
+    longboat: { life: 1.5, open: 0.08, power: 0.8 }, gunboat: { life: 2.2, open: 0.11, power: 1.0 },
+    cutter: { life: 2.6, open: 0.14, power: 1.15 }, raider: { life: 2.4, open: 0.13, power: 1.1 },
+    liner: { life: 3.8, open: 0.1, power: 1.15 }, flagship: { life: 5.0, open: 0.09, power: 1.25 },
+    fireship: { life: 1.8, open: 0.1, power: 1.0 }
   };
 
   var VERT = [
@@ -40,10 +40,10 @@
     "void main() {",
     "  float a = abs(vFoam.x), old = clamp(vFoam.y, 0.0, 1.0);",
     "  float churn = n2(vXZ * 9.0 + vec2(uTime * 0.12, 0.0)) * 0.6 + n2(vXZ * 21.0 - uTime * 0.2) * 0.4;",
-    "  float arm = smoothstep(0.55, 0.86, a) * (1.0 - smoothstep(0.9, 1.0, a));",         // the two arms of the V
+    "  float arm = smoothstep(0.42, 0.8, a) * (1.0 - smoothstep(0.9, 1.0, a));",         // the two arms of the V
     "  float mid = (1.0 - smoothstep(0.15, 0.6, a)) * (1.0 - smoothstep(0.1, 0.85, old));", // broken water astern
-    "  float foam = arm * smoothstep(0.18 + old * 0.35, 0.62 + old * 0.2, churn + 0.18) * 0.95 + mid * smoothstep(0.32 + old * 0.4, 0.75, churn) * 0.8;",
-    "  float alpha = foam * vFoam.z * (1.0 - old) * (1.0 - old * 0.4);",
+    "  float foam = arm * smoothstep(0.12 + old * 0.42, 0.42 + old * 0.36, churn + 0.12) + mid * smoothstep(0.22 + old * 0.45, 0.5 + old * 0.3, churn) * 0.9;",
+    "  float alpha = min(0.92, foam * vFoam.z * (1.0 - old * old) * 0.9);",
     "  if (alpha < 0.01) discard;",
     "  gl_FragColor = vec4(uFoam, alpha);",
     "  #include <tonemapping_fragment>", "  #include <colorspace_fragment>", "  #include <fog_fragment>",
@@ -60,7 +60,7 @@
     g.setAttribute("position", pos); g.setAttribute("aFoam", foam); g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : idx);
     var mat = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uFoam: { value: new THREE.Color(1, 1, 1) }, uTime: { value: 0 } }]),
-      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide
+      vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12, fog: true, side: THREE.DoubleSide
     });
     var mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false; mesh.renderOrder = 0;
@@ -100,7 +100,7 @@
       if (!t) return;
       t.fed = true;
       var hx = Math.cos(u.heading), hz = Math.sin(u.heading);
-      t.power = Math.min(1, (u.speed || 0) / 0.42);
+      t.power = Math.min(1, (u.speed || 0) / 0.36 + 0.1);
       if (dt > 0) lay(t, obj.position.x + hx * t.len * 0.5, obj.position.z + hz * t.len * 0.5, hx, hz, u.speed || 0);
     };
     Object.keys(rd.ships).forEach(function (id) { feed(rd.ships[id], rd.ships[id].userData.type); });
@@ -121,7 +121,7 @@
           var old = Math.min(1, age / t.kind.life), pw = t.kind.power * (t.power || 0) * Math.min(1, behind * 6 + 0.25);
           for (var a = 0; a < ACROSS; a++) {
             var sd = a - 1, v = base + i * ACROSS + a, x = t.x[j] + t.nx[j] * sd * half, z = t.z[j] + t.nz[j] * sd * half;
-            P[v * 3] = x; P[v * 3 + 1] = sea(x, z, time) + 0.014; P[v * 3 + 2] = z;
+            P[v * 3] = x; P[v * 3 + 1] = sea(x, z, time) + 0.03; P[v * 3 + 2] = z;
             F[v * 4] = sd; F[v * 4 + 1] = old; F[v * 4 + 2] = pw; F[v * 4 + 3] = t.run[j];
           }
         }

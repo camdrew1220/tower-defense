@@ -223,18 +223,28 @@
   // ---------- foam rings and columns of water ----------
 
   // Rings and plumes share a shader: instance colour times instance alpha.
-  function fadeMaterial(o) {
-    var m = new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, side: THREE.DoubleSide }, o || {}));
+  // foam: feathers a ring's edges and breaks it into lace as it fades.
+  var FOAM = [
+    "vec2 q = vRing; float r = length(q);",
+    "float lace = eeN(q * 5.0 + vTurn) * 0.6 + eeN(q * 13.0 - vTurn) * 0.4;",
+    "diffuseColor.a *= smoothstep(0.5, 0.8, r + (lace - 0.5) * 0.3) * (1.0 - smoothstep(0.84, 1.0, r + (lace - 0.5) * 0.12)) * smoothstep(0.62 - vFade * 0.62, 0.92 - vFade * 0.62, lace);"
+  ].join("\n");
+  var NOISE = [
+    "float eeH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }",
+    "float eeN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(eeH(i), eeH(i + vec2(1, 0)), f.x), mix(eeH(i + vec2(0, 1)), eeH(i + vec2(1, 1)), f.x), f.y); }", ""
+  ].join("\n");
+  function fadeMaterial(foam) {
+    var m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: !!foam, polygonOffsetFactor: -8, polygonOffsetUnits: -16 });
     m.onBeforeCompile = function (sh) {
-      sh.vertexShader = "attribute float aFade; varying float vFade;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvFade = aFade;");
-      sh.fragmentShader = "varying float vFade;\n" + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= vFade;");
+      sh.vertexShader = "attribute float aFade; varying float vFade, vTurn; varying vec2 vRing;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvFade = aFade; vRing = position.xz; vTurn = instanceMatrix[3].x * 7.0 + instanceMatrix[3].z * 13.0;");
+      sh.fragmentShader = "varying float vFade, vTurn; varying vec2 vRing;\n" + (foam ? NOISE : "") + sh.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.a *= vFade;" + (foam ? FOAM : ""));
     };
-    m.customProgramCacheKey = function () { return "ee-fade"; };
+    m.customProgramCacheKey = function () { return foam ? "ee-foam" : "ee-fade"; };
     return m;
   }
   // each(item, t) returns [height, opacity]; the matrix is set from item.
-  function Fading(rd, geo, cap, order, pose) {
-    this.mesh = instanced(rd, geo, fadeMaterial(), cap, order);
+  function Fading(rd, geo, cap, order, pose, foam) {
+    this.mesh = instanced(rd, geo, fadeMaterial(foam), cap, order);
     this.mesh.setColorAt(0, C.setHex(0xffffff));
     this.fade = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("aFade", this.fade);
@@ -279,7 +289,7 @@
     rd.fx = {
       smoke: new Pool(rd, high ? 3000 : 1100, false), glow: new Pool(rd, high ? 1500 : 600, true), chips: new Pool(rd, high ? 700 : 220, false, r.chip),
       planks: new Bits(rd, new THREE.BoxGeometry(1, 1, 1), high ? 170 : 60), casks: new Bits(rd, new THREE.CylinderGeometry(0.42, 0.42, 1, 7), high ? 26 : 10),
-      rings: new Fading(rd, new THREE.RingGeometry(0.76, 1, 36).rotateX(-Math.PI / 2), 70, 2, poseRing),
+      rings: new Fading(rd, new THREE.RingGeometry(0.5, 1, 40).rotateX(-Math.PI / 2), 70, 2, poseRing, true),
       plumes: new Fading(rd, plumeGeometry(), 44, 3, posePlume),
       balls: instanced(rd, new THREE.SphereGeometry(1, 10, 7), new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.38, metalness: 0.5, emissive: 0x30261c, emissiveIntensity: 0.4 }), 220),
       links: instanced(rd, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x3a3b40, roughness: 0.4, metalness: 0.6 }), 60),
@@ -336,14 +346,15 @@
   // ---------- recipes ----------
 
   // Powder smoke blown out along (dx, dz), spreading and drifting.
+  var POWDER = [0xf6f1e6, 0xd6d0c6, 0xb4aea6];
   function smokePuffs(rd, x, y, z, dx, dz, count, o) {
     var fx = rd.fx, a0 = Math.atan2(dz, dx), aim = dx || dz, sp0 = o.speed, wide = o.spread || 0.35;
     for (var i = 0, c = some(rd, count, o.deco); i < c; i++) {
       var f = Math.random(), sp = sp0 * (0.25 + 0.75 * f), a = aim ? a0 + rnd(-wide, wide) * (1.2 - f * 0.6) : Math.random() * 6.283;
       fx.smoke.spawn({ x: x + rnd(-0.02, 0.02), y: y + rnd(-0.015, 0.03), z: z + rnd(-0.02, 0.02),
         vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: rnd(0.04, 0.2) + (o.rise || 0), drag: o.drag || 2.6, wind: 1,
-        life: rnd(o.life * 0.65, o.life), size: o.size, grow: rnd(o.grow * 0.65, o.grow), alpha: o.alpha,
-        fadeIn: 0.05, color: lit(rd, o.tint || 0xf4efe4), color2: lit(rd, o.tint2 || 0xcbc6bd) });
+        life: rnd(o.life * 0.65, o.life), size: o.size, grow: rnd(o.grow * 0.65, o.grow), alpha: Math.min(0.95, o.alpha * 1.45),
+        fadeIn: 0.05, color: lit(rd, o.tint || POWDER[i % 3]), color2: lit(rd, o.tint2 || 0xbdb8b0) }); // mixed greys give the cloud body
     }
   }
 

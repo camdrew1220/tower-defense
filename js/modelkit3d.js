@@ -529,7 +529,7 @@
     for (i = 0; i < 8; i++) holes.push(new THREE.Vector4(0, 0, 0, 0));
     return {
       uHurt: { value: 0 }, uTorn: { value: 0 }, uChar: { value: 0 }, uSeed: { value: seed || 0 }, uSplit: { value: 0 }, uAlly: { value: 0 }, uPlank: { value: 62 }, uRipple: { value: new THREE.Vector4(99, 99, 1, 0) },
-      uHoles: { value: holes }, uFall: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }
+      uHoles: { value: holes }, uFall: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }
     };
   }
 
