@@ -329,3 +329,7 @@ Cameron asked for new models, damage, sinking, firing and signal effects with ev
 10. **Effects thin themselves.** Particles, planks, rings and splashes have fixed pools; when the pools fill or frames run long, decoration goes first and flashes, hits and damage smoke last. Low quality has smaller pools and simpler hulls. Pause freezes them; clearing the sea, resetting or changing battle empties them.
 11. **The Fireship dock's portrait stands on a slice of beach and sea,** because its piles go down to the sea bed and looked like stilts on a plain card.
 12. **A little moonlight is added to hulls and works at night** so they read against the Nile's last waves. The scenery's light is unchanged.
+
+## Chart desk: lighter bottom left (2026-12-22)
+
+Cameron found the bottom left of the chart desk too dark. The candle stays the light source, but its falloff is gentler: the vignette centred on the candle is wider and about half as strong, the corner vignette is lighter, the candle glow reaches further with a faint warm fill over the lower left, the chart's bottom-left quarter is no longer shaded, and the Atlantic wash is a little lighter.

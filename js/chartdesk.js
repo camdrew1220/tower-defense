@@ -188,7 +188,7 @@
       g.stroke();
     });
     // the quarters lie at slightly different angles to the light
-    [[0, 0, 0.04], [1, 0, -0.03], [0, 1, -0.05], [1, 1, 0.02]].forEach(function (q) {
+    [[0, 0, 0.04], [1, 0, -0.03], [0, 1, 0.015], [1, 1, 0.02]].forEach(function (q) {
       g.fillStyle = q[2] > 0 ? "rgba(255, 246, 225, " + q[2] + ")" : "rgba(70, 45, 20, " + (-q[2]) + ")";
       g.fillRect(q[0] * w / 2, q[1] * h / 2, w / 2, h / 2);
     });
@@ -253,7 +253,7 @@
 
     // Sea: a thin wash of antique green-blue over the paper, deeper offshore to the west.
     var sea = g.createLinearGradient(F.mx, 0, F.mx + F.mw, 0);
-    sea.addColorStop(0, "rgba(78, 128, 128, 0.30)"); sea.addColorStop(0.5, "rgba(92, 140, 134, 0.22)"); sea.addColorStop(1, "rgba(96, 140, 130, 0.2)");
+    sea.addColorStop(0, "rgba(84, 134, 132, 0.25)"); sea.addColorStop(0.5, "rgba(92, 140, 134, 0.22)"); sea.addColorStop(1, "rgba(96, 140, 130, 0.2)");
     g.fillStyle = sea; g.fillRect(F.mx, F.my, F.mw, F.mh);
     overlayTile(g, mottleTile(), F.w, F.h, F.w / 1100, 0.12, "multiply", 13, 7);
 
