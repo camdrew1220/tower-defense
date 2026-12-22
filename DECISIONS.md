@@ -341,3 +341,9 @@ Cameron found the bottom left of the chart desk too dark. The candle stays the l
 3. **The buoys mark the line itself.** The chain sags between them and dips under a passing hull, so ships never sail through iron.
 4. **A lost life is now an event:** the fort fires its gun, its beacon burns for about 6 seconds, the line flashes red and "−1 life" floats up. More escapes keep the beacon lit instead of restarting it; the gun fires at most every half second. The `leak` event is unchanged (the golden recording holds); the sound is the long-gun boom ahead of the old falling notes.
 5. **The 2D view has no room past the edge,** so there the buoys carry the Union flag and the beacons.
+
+## Playing online: GitHub Pages (2026-12-22)
+
+1. **Published from the root of `main` by GitHub Pages**, at https://camdrew1220.github.io/tower-defense/. The game is static files with relative paths, so it needs no build or workflow, and every merge to `main` updates the site.
+2. **Cameron chose to make the repository public,** which free GitHub Pages requires, over paying for GitHub Pro or keeping a separate public copy.
+3. **`.nojekyll`** makes Pages serve the files exactly as they are instead of running them through Jekyll.

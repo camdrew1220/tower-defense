@@ -4,6 +4,7 @@ Browser tower defense game (Nelson, age of sail). Full design lives in the proje
 
 ## Run and test
 - Play: open `index.html` directly (file://). No server, no build step.
+- Live: https://camdrew1220.github.io/tower-defense/ (GitHub Pages, root of `main`; the repository is public). Merging to `main` publishes.
 - Test: `node --test tests/` (tests/index.js loads every `tests/*.test.js`; add new tests as `*.test.js`).
 - Balance: `node tests/bot.js` plays every battle with a headless player and several build plans; `tests/balance.test.js` guards the difficulty. Re-run it after changing ships, batteries or waves.
 - Rules recording: `tests/golden.test.js` replays battles against `tests/golden.json`. Visual work must never change it; after an intended rule change run `node tests/golden.js --record`.
