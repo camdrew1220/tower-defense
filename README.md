@@ -3,7 +3,9 @@
 A tower defence game in the age of sail, 1798–1805. Enemy ships sail up the channel; spend prize money on shore batteries to sink them before they slip past the line. Survive all 10 waves to win the battle.
 
 ## Start
-Open `index.html` in any modern browser. Double-clicking it is fine: no install, no server, no internet needed.
+Play online: **https://camdrew1220.github.io/tower-defense/**
+
+Or offline: open `index.html` in any modern browser. Double-clicking it is fine: no install, no server, no internet needed.
 
 Press **Set Sail**, then pick a battle on the Admiralty chart. Click anywhere once to wake the sound (browsers keep games quiet until you do).
 
