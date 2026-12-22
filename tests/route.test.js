@@ -81,3 +81,26 @@ test("route chevrons: clear before wave 1 and while placing, faint in combat", (
   sb.enemies = [{}];
   assert.strictEqual(R.laneLevel(sb, false), L.combat);
 });
+
+test("the signal fort stands on the bank by the way out, clear of every build site", () => {
+  for (const id of Object.keys(M.BATTLES)) {
+    const map = M.createMap(id), e = R.routeEnds(map, map.path).exit, f = R.fortSpot(map);
+    assert.ok(f.land, id + ": on land");
+    assert.ok(Math.hypot(f.x - e.x, f.y - e.y) < 1.5, id + ": beside the line");
+    for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
+      if (M.isBuildable(map, c, r)) assert.ok(Math.hypot(f.x - c - 0.5, f.y - r - 0.5) > 0.9, `${id} ${c},${r}`);
+    }
+    // It looks across the channel at the ships going by.
+    const side = Math.cos(f.angle) * (e.x - f.x) + Math.sin(f.angle) * (e.y - f.y);
+    assert.ok(side > 1, id + ": faces the channel");
+  }
+});
+
+test("the alarm lights at once when a ship escapes, holds, then dies out", () => {
+  assert.deepStrictEqual(R.alarm(Infinity), { beacon: 0, line: 0 });
+  assert.strictEqual(R.alarm(0).line, 1);
+  assert.strictEqual(R.alarm(R.ALARM.rise).beacon, 1);
+  assert.strictEqual(R.alarm(R.ALARM.hold).beacon, 1);
+  assert.strictEqual(R.alarm(R.ALARM.hold).line, 0);
+  assert.strictEqual(R.alarm(R.ALARM.hold + R.ALARM.fade).beacon, 0);
+});

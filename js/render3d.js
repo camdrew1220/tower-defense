@@ -3,7 +3,8 @@
 // per-frame sync of ships and batteries, and hands the rest to its parts:
 //   world3d (sea, land, light), ships3d and towers3d (models, built from
 //   modelkit3d and hulls3d), wakes3d,
-//   effects3d (shot, smoke, splashes), overlay3d (health bars, text,
+//   effects3d (shot, smoke, splashes), exit3d (the fort and chain where
+//   ships escape), overlay3d (health bars, text,
 //   build markers and range rings), camera3d (zoom, turn, reset).
 // World units are tiles: world x = tile x, world z = tile y, y is up,
 // sea level is y = 0 and land tops are at world3d.heightAt(c, r).
@@ -71,6 +72,7 @@
     EE.effects3d.init(rd);
     EE.overlay3d.init(rd);
     EE.route3d.init(rd);
+    EE.exit3d.init(rd);
     resize(rd);
     EE.camera3d.update(rd.cam, 1);
     prewarm(rd);
@@ -208,6 +210,7 @@
     rd.sinking = [];
     EE.effects3d.clear(rd);
     EE.wakes3d.clear(rd);
+    EE.exit3d.clear(rd);
   }
 
   function syncTowers(rd, state, dt, time) {
@@ -251,6 +254,7 @@
       }
     });
     EE.effects3d.handleEvents(rd, events, state);
+    EE.exit3d.handleEvents(rd, events);
     EE.overlay3d.handleEvents(rd, events, state);
   }
 
@@ -265,6 +269,7 @@
     EE.towers3d.syncFireships(rd, state, dt, time);
     EE.effects3d.update(rd, state, dt, time);
     EE.route3d.update(rd, state, dt, time, view);
+    EE.exit3d.update(rd, state, dt, time);
     EE.overlay3d.update(rd, state, view, dt, time);
     rd.gl.render(rd.scene, rd.camera);
   }

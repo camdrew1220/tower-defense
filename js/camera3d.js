@@ -17,7 +17,10 @@
 
   function create(rd, dom) {
     var map = rd.map;
-    var centre = new THREE.Vector3(map.cols / 2, 0, map.rows / 2);
+    // Looks a little towards a way out on the right, so the signal fort just
+    // past the map's edge (exit3d) is in the picture.
+    var out = EE.route.routeEnds(map).exit;
+    var centre = new THREE.Vector3(map.cols / 2 + (out.x > map.cols - 1 ? 0.55 : 0), 0, map.rows / 2);
     var cam = {
       rd: rd, dom: dom, centre: centre,
       // goal values (input changes these) and current values (eased towards them)

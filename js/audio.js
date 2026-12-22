@@ -72,7 +72,7 @@
       case "miss": return ["splash"];
       case "burst": return CHAIN_TYPES[e.towerType] ? ["sailRip"] : ["burst"];
       case "sunk": return ["creak", "splashBig"];
-      case "leak": return ["leak"];
+      case "leak": return ["cannonLong", "leak"]; // the fort's alarm gun
       case "build": return ["whistle"];
       case "sell": return ["coins"];
       case "earlyWave": return ["coins"];

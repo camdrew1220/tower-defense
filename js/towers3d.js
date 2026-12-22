@@ -649,6 +649,7 @@
     return obj;
   }
 
-  var api = { MODELS: MODELS, create: create, update: update, fire: fire, frame: frame, ghost: ghost, syncFireships: syncFireships, fireshipModel: fireshipModel };
+  var api = { MODELS: MODELS, create: create, update: update, fire: fire, frame: frame, ghost: ghost, syncFireships: syncFireships, fireshipModel: fireshipModel,
+    works: { round: round, prism: prism, along: along, stoneWall: stoneWall, lamp: lamp, shotPile: shotPile, barrel: barrel, truckCarriage: truckCarriage, CANNON: CANNON } }; // for exit3d's fort
   (window.EE = window.EE || {}).towers3d = api;
 })();

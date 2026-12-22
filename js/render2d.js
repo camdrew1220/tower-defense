@@ -29,7 +29,7 @@
     var r = {
       canvas: canvas, ctx: ctx, map: map, width: w, height: h, dpr: dpr,
       land: buildLandLayer(map, dpr), waves: buildWaveGlyphs(map),
-      effects: [], wrecks: [], texts: [], shipAngles: {}
+      effects: [], wrecks: [], texts: [], shipAngles: {}, alarmAge: Infinity // seconds since a ship last got past
     };
     return r;
   }
@@ -217,23 +217,41 @@
     g.restore();
   }
 
-  function drawBoom(g, p, time) {
+  // The line enemy ships must not cross: two red and white buoys flying the
+  // Union flag, a chain between them. A ship getting past flashes the line red
+  // and lights a beacon on each buoy. (The 3D view's fort stands past the edge
+  // of this map, so the buoys carry its flag and fire here.)
+  function drawLine(g, rd, p, time) {
+    var half = TS * 0.46, al = EE.route.alarm(rd.alarmAge), i, s;
     g.save();
     g.translate(p.x * TS, p.y * TS); g.rotate(p.angle);
-    var half = TS * 0.55;
-    g.globalAlpha = 0.25 + 0.15 * Math.sin(time * 2.2);
-    g.fillStyle = "#ff3a24"; g.fillRect(-3, -half, 6, half * 2);
-    g.globalAlpha = 1;
-    for (var i = 0; i < 9; i++) {
-      var yy = -half + (i + 0.5) * (half * 2 / 9);
-      g.fillStyle = i % 2 ? "#2a2a2a" : "#b8302a";
-      g.fillRect(-2.5, yy - 2.2 + Math.sin(time * 2 + i) * 0.6, 5, 4.4);
+    if (al.line > 0) { g.globalAlpha = al.line * 0.7; g.fillStyle = "#ff3a24"; g.fillRect(-7, -half, 14, half * 2); g.globalAlpha = 1; }
+    for (i = 0; i <= 10; i++) {
+      var yy = -half + i * half / 5, sag = Math.sin(i / 10 * Math.PI) * 3 + Math.sin(time * 2 + i) * 0.4;
+      g.strokeStyle = "#1c1e22"; g.lineWidth = 3.4; g.beginPath(); g.ellipse(-sag, yy, i % 2 ? 1 : 2.2, 3, 0, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = "#a9adb4"; g.lineWidth = 1.5; g.stroke();
     }
-    g.fillStyle = "#5a3a22";
-    [-1, 1].forEach(function (s) { g.beginPath(); g.arc(0, s * half, 4, 0, Math.PI * 2); g.fill(); });
-    g.fillStyle = "#b8302a";
-    [-1, 1].forEach(function (s) { g.beginPath(); g.arc(0, s * half, 2, 0, Math.PI * 2); g.fill(); });
     g.restore();
+    for (s = -1; s <= 1; s += 2) {
+      g.save();
+      g.translate((p.x - Math.sin(p.angle) * s * 0.46) * TS, (p.y + Math.cos(p.angle) * s * 0.46) * TS + Math.sin(time * 1.6 + s) * 1.2);
+      g.strokeStyle = "#3a2a1e"; g.lineWidth = 1;
+      ["#c22f26", "#f4eedd", "#c22f26"].forEach(function (col, k) { g.fillStyle = col; g.beginPath(); g.arc(0, 0, 9 - k * 3, 0, Math.PI * 2); g.fill(); if (!k) g.stroke(); });
+      g.lineWidth = 2; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -25); g.stroke();
+      // flown inwards from the edge, so it is never cut off
+      g.translate(-19, -26 + Math.sin(time * 4 + s) * 0.8);
+      g.fillStyle = "#1f3a7a"; g.fillRect(0, 0, 18, 12);
+      g.strokeStyle = "#fff"; g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(18, 12); g.moveTo(18, 0); g.lineTo(0, 12); g.stroke();
+      g.fillStyle = "#fff"; g.fillRect(6.5, 0, 5, 12); g.fillRect(0, 3.5, 18, 5);
+      g.fillStyle = "#c8102e"; g.fillRect(7.7, 0, 2.6, 12); g.fillRect(0, 4.7, 18, 2.6);
+      g.translate(19, 26);
+      if (al.beacon > 0) {
+        var r = (13 + Math.sin(time * 19 + s) * 2) * al.beacon, gr = g.createRadialGradient(0, -2, 0, 0, -2, r * 1.6);
+        gr.addColorStop(0, "rgba(255,240,180,0.95)"); gr.addColorStop(0.35, "rgba(255,150,40,0.8)"); gr.addColorStop(1, "rgba(200,40,0,0)");
+        g.fillStyle = gr; g.beginPath(); g.arc(0, -2, r * 1.6, 0, Math.PI * 2); g.fill();
+      }
+      g.restore();
+    }
   }
 
   function drawRoute(g, rd, state, time) {
@@ -251,7 +269,7 @@
       drawChevrons(g, map.raiderPath, rr.raider, time, "255,90,60", 0.5, rTrail);
     }
     drawEntryBuoy(g, rr.main.entry, time);
-    drawBoom(g, rr.main.exit, time);
+    drawLine(g, rd, rr.main.exit, time);
   }
 
   // ---------- ships ----------
@@ -915,6 +933,9 @@
           break;
         case "leak":
           delete rd.shipAngles[e.enemyId];
+          rd.alarmAge = 0;
+          var out = EE.route.routeEnds(state.map).exit;
+          rd.texts.push({ text: "\u2212" + e.lives + (e.lives === 1 ? " life" : " lives"), x: out.x - 0.7, y: out.y - 0.6, age: 0, life: 1.4 });
           break;
         case "burst":
           rd.effects.push({ kind: "burst", x: e.x, y: e.y, r: e.radius, chain: e.towerType === "chainshot", age: 0, life: 0.45 });
@@ -942,6 +963,7 @@
   }
 
   function drawEffects(g, rd, dt, time) {
+    rd.alarmAge += dt;
     rd.effects = rd.effects.filter(function (f) { f.age += dt; return f.age < f.life; });
     rd.effects.forEach(function (f) {
       if (f.age < 0) return;

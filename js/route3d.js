@@ -3,8 +3,8 @@
 //     sail (brighter between waves, dimmer while fighting).
 //   - The Raiders' shortcut in red chevrons, when Raiders are afloat or due.
 //   - Red and green buoys on the outside of the channel's bends.
-//   - An enemy buoy with a French tricolour where ships come in, and a red
-//     boom across the channel at the line they must not pass.
+//   - An enemy buoy with a French tricolour where ships come in. (The line
+//     they must not pass, and the fort beside it, are exit3d.js.)
 //   - Before the first wave, a ghost ship sails the route and lights the
 //     chevrons behind it; before a Raider wave, a red ghost takes the shortcut.
 // Logic for all of it is in route.js. Browser only; render3d calls
@@ -113,36 +113,6 @@
       pos.array[i * 3 + 2] = Math.sin(time * 5 - x * 22) * 0.025 * (x / 0.24);
     }
     pos.needsUpdate = true;
-  }
-
-  // ---------- the boom at the line ----------
-
-  function buildBoom(halfWidth) {
-    var g = new THREE.Group();
-    var timber = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 });
-    var red = new THREE.MeshStandardMaterial({ color: 0xb8302a, roughness: 0.6, emissive: 0x3a0806 });
-    var iron = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.5, metalness: 0.6 });
-    [-1, 1].forEach(function (s) {
-      var post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.55, 8), timber);
-      post.position.set(0, 0.2, s * halfWidth);
-      var top = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.1, 8), red);
-      top.position.set(0, 0.42, s * halfWidth);
-      post.castShadow = true;
-      g.add(post); g.add(top);
-    });
-    var floats = [], n = 9;
-    for (var i = 0; i < n; i++) {
-      var f = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.15, 8).rotateX(Math.PI / 2), i % 2 ? iron : red);
-      f.userData.z = -halfWidth + (i + 0.5) * (halfWidth * 2 / n);
-      floats.push(f); g.add(f);
-    }
-    // A faint red stripe on the water marks the line itself.
-    var stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.3, halfWidth * 2).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xff3a24, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
-    stripe.renderOrder = 4;
-    g.add(stripe);
-    g.userData.floats = floats; g.userData.stripe = stripe;
-    return g;
   }
 
   // ---------- ghost ships ----------
@@ -259,11 +229,6 @@
     R.buoy.rotation.y = -a;
     rd.groups.markers.add(R.buoy);
 
-    // Boom across the channel at the line, square to the way ships leave.
-    R.boom = buildBoom(0.55);
-    R.boom.position.set(ends.exit.x, 0, ends.exit.y);
-    R.boom.rotation.y = -ends.exit.angle;
-    rd.groups.markers.add(R.boom);
     R.turns = buildTurnBuoys(rd);
   }
 
@@ -290,20 +255,12 @@
       if (R.lanes.raider.mesh.visible) updateLane(R.lanes.raider, time, R.raiderLevel, rTrail);
     }
 
-    // Buoy and boom ride the swell.
+    // The buoy rides the swell.
     var bh = seaH(R.buoyX, R.buoyZ, time);
     R.buoy.position.set(R.buoyX, bh, R.buoyZ);
     R.buoy.rotation.z = Math.sin(time * 1.7) * 0.08;
     R.buoy.rotation.x = Math.sin(time * 1.3 + 1) * 0.06;
     waveFlag(R.buoy, time);
-
-    var boom = R.boom, ca = Math.cos(-boom.rotation.y), sa = Math.sin(-boom.rotation.y);
-    boom.userData.floats.forEach(function (f) {
-      var z = f.userData.z, wx = boom.position.x - sa * z, wz = boom.position.z + ca * z;
-      f.position.set(0, seaH(wx, wz, time) + 0.02, z);
-    });
-    boom.userData.stripe.position.y = seaH(boom.position.x, boom.position.z, time) + LANE.lift;
-    boom.userData.stripe.material.opacity = 0.4 + 0.2 * Math.sin(time * 2.2);
 
     if (R.turns) {
       R.turns.spots.forEach(function (s, i) {
