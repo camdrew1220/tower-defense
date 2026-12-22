@@ -623,6 +623,11 @@
     };
     var faceRot = function (d) { return d ? Math.atan2(d[0], d[1]) : 0; }; // turns local +z towards d
 
+    // ----- the signal fort's footing (exit3d builds the fort) -----
+    var fs = EE.route.fortSpot(map);
+    spots.push({ x: fs.x, z: fs.y, r: 0.5 });
+    EE.world3d.addPad(fs.x, fs.y, 0.46, Math.max(0.14, ground(fs.x, fs.y)));
+
     // ----- the lighthouse: on the free tile with the most open sea around it -----
     var lt = bestTile(function (t) { return t.free && seen(t) > 0.5; }, function (t) {
       return t.sea * 2 + (t.code === "r" ? 3 : 0) + (t.inMap ? 2 : 0) + hash(t.c, t.r);

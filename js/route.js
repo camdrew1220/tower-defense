@@ -5,6 +5,8 @@
 //   ghost(path, t, opts): the preview ship's place on its loop.
 //   showGhost(state), raidersNext(state), showRaiderRoute(state): when.
 //   laneLevel(state, placing): how bright the chevrons should be.
+//   fortSpot(map, ends): where the signal fort stands, beside the way out.
+//   alarm(age): the fort's beacon and the red line after a ship escapes.
 (function () {
   "use strict";
   var mapApi = typeof module !== "undefined" ? require("./map.js") : window.EE.map;
@@ -120,7 +122,36 @@
     return LANE_LEVEL.between;
   }
 
+  // The signal fort guards the way out: just past the map's edge, so it never
+  // takes a tile anyone could build on, on the bank beside the last of the
+  // channel. With land on both sides it takes the far bank (smaller y), where
+  // it cannot hide the line from the player. `angle` faces the channel.
+  var FORT = { past: 0.84, aside: 1.08 };
+  function fortSpot(map, ends) {
+    var e = (ends || routeEnds(map, map.path)).exit, ux = Math.cos(e.angle), uy = Math.sin(e.angle);
+    var spots = [1, -1].map(function (s) {
+      var nx = -uy * s, ny = ux * s, x = e.x + ux * FORT.past + nx * FORT.aside, y = e.y + uy * FORT.past + ny * FORT.aside;
+      var c = Math.max(0, Math.min(map.cols - 1, Math.floor(x))), r = Math.max(0, Math.min(map.rows - 1, Math.floor(y))); // the coast carries on past the edge
+      return { x: x, y: y, angle: Math.atan2(-ny, -nx), land: mapApi.isLand(mapApi.tileAt(map, c, r)) };
+    });
+    spots.sort(function (a, b) { return (b.land - a.land) || (a.y - b.y); });
+    return spots[0];
+  }
+
+  // `age` seconds after a ship slips past: how high the beacon burns and how
+  // brightly the line flashes red (each 0..1).
+  var ALARM = { rise: 0.35, hold: 5, fade: 1.5, flash: 2.4 };
+  function alarm(age) {
+    var end = ALARM.hold + ALARM.fade;
+    if (!(age >= 0) || age >= end) return { beacon: 0, line: 0 };
+    return {
+      beacon: Math.min(1, age / ALARM.rise, (end - age) / ALARM.fade),
+      line: age < ALARM.flash ? (0.5 + 0.5 * Math.cos(age / 0.6 * Math.PI * 2)) * (1 - age / ALARM.flash * 0.5) : 0
+    };
+  }
+
   var api = {
+    ALARM: ALARM, alarm: alarm, fortSpot: fortSpot,
     LANE_LEVEL: LANE_LEVEL, laneLevel: laneLevel,
     GHOST: GHOST, routeEnds: routeEnds, marks: marks, ghost: ghost, headingAt: headingAt,
     showGhost: showGhost, ghostType: ghostType, raidersNext: raidersNext, showRaiderRoute: showRaiderRoute

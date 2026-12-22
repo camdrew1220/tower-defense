@@ -369,6 +369,13 @@
     }
   }
 
+  // The signal fort's alarm gun, fired blank: all flash and smoke, no shot.
+  function alarmGun(rd, p, dx, dz) {
+    muzzleFlash(rd, p.x, p.y, p.z, dx, dz, 0.46, 0.3, 0.4);
+    smokePuffs(rd, p.x, p.y, p.z, dx, dz, 12, { speed: 2, spread: 0.45, life: 2.8, size: 0.2, grow: 0.8, alpha: 0.72 });
+    lightFlash(rd, p.x, p.y, p.z, 5);
+  }
+
   // Where a battery's shot leaves the gun, once the gun has swung to it.
   function muzzlePoint(rd, e) {
     var obj = rd.towers && rd.towers[e.towerId], p = obj && EE.towers3d.fire(obj, e);
@@ -676,6 +683,11 @@
         }
       }
     });
+    var B = rd.beacon, q; // the signal fort's beacon, lit when a ship escapes (exit3d)
+    if (B && B.power > 0) {
+      for (q = tick(rd, "beacon", dt, 60 * B.power); q > 0; q--) fx.glow.spawn({ x: B.x + rnd(-0.06, 0.06), y: B.y + rnd(0, 0.05), z: B.z + rnd(-0.06, 0.06), vy: rnd(0.5, 1.25) * (0.5 + 0.5 * B.power), wind: 0.35, life: rnd(0.3, 0.6), size: rnd(0.16, 0.28), grow: 0.04, color: col(Math.random() < 0.5 ? 0xffca58 : 0xff8c30), color2: col(0xc02000) });
+      for (q = tick(rd, "beaconS", dt, 9 * B.power, true); q > 0; q--) fx.smoke.spawn({ x: B.x, y: B.y + 0.3, z: B.z, vy: rnd(0.5, 0.8), wind: 1, drag: 0.4, life: rnd(1.8, 2.8), size: 0.12, grow: rnd(0.45, 0.7), alpha: 0.5, fadeIn: 0.15, color: lit(rd, 0x3a3430), color2: lit(rd, 0x7a736c) });
+    }
     (state.fireships || []).forEach(function (s) {
       var y = sea(rd, s.x, s.y), i;
       for (i = tick(rd, "x" + s.id, dt, 9); i > 0; i--) fx.smoke.spawn({ x: s.x + rnd(-0.05, 0.05), y: y + 0.26, z: s.y + rnd(-0.05, 0.05), vy: rnd(0.3, 0.5), wind: 1, life: rnd(1.3, 2.1), size: 0.1, grow: 0.42, alpha: 0.5, fadeIn: 0.1, color: lit(rd, 0x3a3430), color2: lit(rd, 0x7a736c) });
@@ -754,6 +766,6 @@
     K.G.uBuilt.value.w = Math.max(0, K.G.uBuilt.value.w - dt * 1.6);
   }
 
-  var api = { init: init, handleEvents: handleEvents, update: update, clear: clear, magazine: magazine };
+  var api = { init: init, handleEvents: handleEvents, update: update, clear: clear, magazine: magazine, alarmGun: alarmGun };
   (window.EE = window.EE || {}).effects3d = api;
 })();

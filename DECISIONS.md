@@ -333,3 +333,11 @@ Cameron asked for new models, damage, sinking, firing and signal effects with ev
 ## Chart desk: lighter bottom left (2026-12-22)
 
 Cameron found the bottom left of the chart desk too dark. The candle stays the light source, but its falloff is gentler: the vignette centred on the candle is wider and about half as strong, the corner vignette is lighter, the candle glow reaches further with a faint warm fill over the lower left, the chart's bottom-left quarter is no longer shaded, and the Atlantic wash is a little lighter.
+
+## The way out: signal fort and chained buoys (2026-12-22)
+
+1. **Cameron could not tell what the old boom was** (small posts, a red and black bar) and picked two replacements from four ideas: a signal fort, and big marker buoys with a chain. They replace the boom in point 6 of "Showing where enemy ships sail".
+2. **The fort stands just past the map's edge** (`route.fortSpot`), on land beside the channel, so it takes no build site and changes no rule. With land on both sides it takes the far bank, where it cannot hide the line. The camera's resting view looks 0.55 tiles further right at The Nile and Copenhagen so the fort is in the picture.
+3. **The buoys mark the line itself.** The chain sags between them and dips under a passing hull, so ships never sail through iron.
+4. **A lost life is now an event:** the fort fires its gun, its beacon burns for about 6 seconds, the line flashes red and "−1 life" floats up. More escapes keep the beacon lit instead of restarting it; the gun fires at most every half second. The `leak` event is unchanged (the golden recording holds); the sound is the long-gun boom ahead of the old falling notes.
+5. **The 2D view has no room past the edge,** so there the buoys carry the Union flag and the beacons.

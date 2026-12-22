@@ -313,6 +313,10 @@
       switch (e.type) {
         case "sunk": floatText(rd, "+£" + e.reward, e.x, 0.6, e.y, "money"); break;
         case "upgrade": floatText(rd, "Level " + e.level, e.x, 0.8, e.y); break;
+        case "leak":
+          var out = EE.route.routeEnds(rd.map).exit;
+          floatText(rd, "\u2212" + e.lives + (e.lives === 1 ? " life" : " lives"), out.x, 0.5, out.y, "lost");
+          break;
         case "waveStart": if (e.boss) banner(rd, "The enemy flagship is coming!", 3); break;
         case "earlyWave": banner(rd, "Sent early! +£" + e.bonus, 2); break;
         case "waveCleared": banner(rd, "Wave cleared! +£" + e.bonus, 2); break;

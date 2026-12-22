@@ -455,6 +455,7 @@
 .ov-bar-label { position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%); font: 600 13px var(--h-display); color: #ffe9b0; text-shadow: 0 1px 2px #000, 0 0 3px #000; white-space: nowrap; }
 .ov-float { position: absolute; left: 0; top: 0; margin: -10px 0 0 -40px; width: 80px; text-align: center; font: 600 15px var(--h-text); font-variant-numeric: lining-nums; color: #fff4d6; text-shadow: 0 1px 2px #000, 0 0 4px #000; white-space: nowrap; }
 .ov-float.money { font-size: 17px; color: #ffd870; }
+.ov-float.lost { font-size: 19px; color: #ff8a70; }
 .ov-banner, .ov-signal { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; color: var(--h-ivory); background: rgba(13, 26, 49, 0.9); border: solid var(--h-brass); border-width: 1px 0; }
 .ov-banner { top: 7%; padding: 0.3em 1.4em; font: 1.6em/1.25 var(--h-display); animation: h-banner 0.35s ease-out; }
 /* The signal itself, read out once and then gone: 4.5 s of its 10. */
